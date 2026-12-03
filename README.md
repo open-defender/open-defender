@@ -6,7 +6,7 @@
 
 Open Defender is a free, open-source, standalone security agent for Linux servers, combining endpoint detection and response (EDR), eBPF runtime monitoring, brute-force prevention, and security auditing.
 
-The agent can send events from multiple servers to **Light Defender Dashboard** over an end-to-end encrypted WebSocket connection. Set up event export in the `exporter` section of `config.yaml`. The agent continues detecting threats and blocking IPs locally if the dashboard is unavailable. See the [export protocol](./CLIENT.md) and the [Open Defender product page](https://light-defender.ru/open-defender).
+The agent can send events from multiple servers to [Light Defender Dashboard](https://dashboard.light-defender.ru/?lang=en) over an end-to-end encrypted WebSocket connection. Set up event export in the `exporter` section of `config.yaml`. The agent continues detecting threats and blocking IPs locally if the dashboard is unavailable. See the [export protocol](./CLIENT.md) and the [Open Defender product page](https://light-defender.ru/open-defender).
 
 Objectives:
 - [x] Service Installation

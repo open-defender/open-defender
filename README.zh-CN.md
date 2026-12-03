@@ -6,7 +6,7 @@
 
 Open Defender 是一款面向 Linux 服务器的免费开源安全代理，可独立运行，集成了端点检测与响应（EDR）、基于 eBPF 的运行时监控、暴力破解防护和安全审计功能。
 
-代理可通过端到端加密的 WebSocket 连接，将多台服务器的事件发送到 **Light Defender Dashboard** 集中查看。可在 `config.yaml` 的 `exporter` 配置段中设置事件导出。即使面板无法访问，代理仍会在本地检测威胁并封禁 IP 地址。详情请参阅[事件导出协议](./CLIENT.zh-CN.md)和 [Open Defender 产品页面](https://light-defender.ru/open-defender)。
+代理可通过端到端加密的 WebSocket 连接，将多台服务器的事件发送到 [Light Defender Dashboard](https://dashboard.light-defender.ru/?lang=zn) 集中查看。可在 `config.yaml` 的 `exporter` 配置段中设置事件导出。即使面板无法访问，代理仍会在本地检测威胁并封禁 IP 地址。详情请参阅[事件导出协议](./CLIENT.zh-CN.md)和 [Open Defender 产品页面](https://light-defender.ru/open-defender)。
 
 目标：
 
