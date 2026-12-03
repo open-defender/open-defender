@@ -4,15 +4,9 @@
 
 ![open-defender.jpg](./open-defender.webp)
 
-Open Source Linux Servers complex tool for monitoring and security audit
+Open Defender is a free, open-source, standalone security agent for Linux servers, combining endpoint detection and response (EDR), eBPF runtime monitoring, brute-force prevention, and security auditing.
 
-Optionally, the agent can export its events to **Light Defender Dashboard** over an end-to-end
-encrypted WebSocket connection: one place for the events of every server instead of a login on each
-of them. This is off by default and never required. Without the `exporter` section in
-`config.yaml` the agent runs completely on its own and connects nowhere, and even with it turned on
-an unreachable dashboard never holds up detection or banning. The protocol is documented in
-[CLIENT.md](./CLIENT.md), the product pages are at
-[light-defender.ru/open-defender](https://light-defender.ru/open-defender).
+The agent can send events from multiple servers to **Light Defender Dashboard** over an end-to-end encrypted WebSocket connection. Set up event export in the `exporter` section of `config.yaml`. The agent continues detecting threats and blocking IPs locally if the dashboard is unavailable. See the [export protocol](./CLIENT.md) and the [Open Defender product page](https://light-defender.ru/open-defender).
 
 Objectives:
 - [x] Service Installation
@@ -165,34 +159,7 @@ Unknown user or mount namespaces permit all attempts without events. Discovery r
 On a test Linux host with BPF LSM and user namespace support, check unknown namespaces, blocking, logger events, and container root mapped to a nonzero host UID:
 
 ```sh
-sudo go test -tags integration ./pkg/ebpfmonitors -run '^TestCommandControllerLSM
-
-The messages the agent exchanges with the exporter endpoint over WebSocket, the envelope format,
-the encryption and every operation are documented in [CLIENT.md](./CLIENT.md).
-
-## Building
-
-Requires Go 1.25+ and a C compiler (`gcc`), since the SQLite driver is a cgo package.
-
-Build the binary into `build/open-defender`:
-
-```sh
-make build
-```
-
-### Tests
-
-```sh
-make test          # run all tests
-make test-verbose  # same, with per-test output
-make test-race     # run tests under the race detector
-make cover         # run tests and print a per-function coverage report
-make cover-html    # same, then open the coverage report in a browser
-make vet           # run go vet
-make check         # go vet + tests
-make clean         # remove build artifacts and drop the test cache
-```
- -v
+sudo go test -tags integration ./pkg/ebpfmonitors -run '^TestCommandControllerLSM$' -v
 ```
 
 The integration tests activate policy only for their private user namespaces. Compilation alone does not verify kernel loading or LSM behavior.
@@ -224,3 +191,32 @@ make vet           # run go vet
 make check         # go vet + tests
 make clean         # remove build artifacts and drop the test cache
 ```
+
+## Linux security tool comparison
+
+✓ Standard support · × No built-in support · ~ Partial support or additional components required
+
+| Capability | Open Defender | Fail2Ban | CrowdSec | Falco | Wazuh |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Security log analysis | ✓ | ✓ | ✓ | ~ | ✓ |
+| Brute-force protection | ✓ | ✓ | ✓ | × | ✓ |
+| Automatic IP blocking | ✓ | ✓ | ~ | ~ | ✓ |
+| eBPF runtime monitoring | ✓ | × | × | ✓ | × |
+| Detection of suspicious system activity | ✓ | ~ | ~ | ✓ | ✓ |
+| Blocking command execution by policy | ✓ | × | × | × | × |
+| Automated response | ✓ | ✓ | ~ | ~ | ✓ |
+| CPU and memory usage monitoring | ✓ | × | × | × | ~ |
+| Centralized dashboard | ~ | ~ | ~ | ~ | ✓ |
+| Community-sourced malicious IP blocklist | × | × | ✓ | × | × |
+| Web application firewall (WAF) integration | × | × | ✓ | × | × |
+| General-purpose detection rule language | × | × | ✓ | ✓ | ✓ |
+| File integrity monitoring (FIM) | × | × | × | × | ✓ |
+| Core features run without a management server | ✓ | ✓ | ✓ | ✓ | × |
+| Detection and prevention in one agent | ✓ | ✓ | ~ | ~ | × |
+| Primary use case | Standalone Linux server protection | Brute-force protection for network services | Collaborative protection for internet-facing services | Rule-based runtime threat detection | Centralized SIEM/XDR, auditing, and investigations |
+
+Open Defender exports events to the optional Light Defender Dashboard. CrowdSec uses a bouncer to enforce IP blocks. Falco can trigger response actions in Kubernetes through Falco Talon. Wazuh can collect resource metrics through configured system commands.
+
+Open Defender and Fail2Ban each run as a single service on the host. The comparison covers deployment architecture and supported features. Performance benchmarks are outside its scope, and tools that support the same feature may cover different use cases.
+
+**Project documentation** · [Open Defender](https://light-defender.ru/open-defender/) · [Fail2Ban](https://github.com/fail2ban/fail2ban) · [CrowdSec](https://docs.crowdsec.net/) · [Falco](https://falco.org/docs/) · [Wazuh](https://documentation.wazuh.com/)

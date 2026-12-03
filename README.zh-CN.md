@@ -4,9 +4,9 @@
 
 ![open-defender.jpg](./open-defender.webp)
 
-一款用于 Linux 服务器监控和安全审计的开源综合工具。
+Open Defender 是一款面向 Linux 服务器的免费开源安全代理，可独立运行，集成了端点检测与响应（EDR）、基于 eBPF 的运行时监控、暴力破解防护和安全审计功能。
 
-代理可选择通过端到端加密的 WebSocket 连接将事件导出至 **Light Defender Dashboard**：可在一个位置查看所有服务器的事件，无需逐台登录。该功能默认关闭，且绝非必需。若 `config.yaml` 中没有 `exporter` 部分，代理将完全独立运行，不会连接任何地方；即使启用后仪表板不可访问，也绝不会阻塞检测或封禁。协议参见 [CLIENT.zh-CN.md](./CLIENT.zh-CN.md)，产品页面位于 [light-defender.ru/open-defender](https://light-defender.ru/open-defender)。
+代理可通过端到端加密的 WebSocket 连接，将多台服务器的事件发送到 **Light Defender Dashboard** 集中查看。可在 `config.yaml` 的 `exporter` 配置段中设置事件导出。即使面板无法访问，代理仍会在本地检测威胁并封禁 IP 地址。详情请参阅[事件导出协议](./CLIENT.zh-CN.md)和 [Open Defender 产品页面](https://light-defender.ru/open-defender)。
 
 目标：
 
@@ -143,33 +143,7 @@ ebpf_monitors:
 在支持 BPF LSM 和用户命名空间的 Linux 测试主机上运行：
 
 ```sh
-sudo go test -tags integration ./pkg/ebpfmonitors -run '^TestCommandControllerLSM
-
-代理与导出器端点通过 WebSocket 交换的消息、信封格式、加密方式及全部操作均记录在 [CLIENT.zh-CN.md](./CLIENT.zh-CN.md) 中。
-
-## 构建
-
-需要 Go 1.25+ 和 C 编译器（`gcc`），因为 SQLite 驱动程序是 cgo 包。
-
-将二进制文件构建到 `build/open-defender`：
-
-```sh
-make build
-```
-
-### 测试
-
-```sh
-make test          # 运行全部测试
-make test-verbose  # 同上，并输出每个测试的结果
-make test-race     # 在竞态检测器下运行测试
-make cover         # 运行测试并输出按函数统计的覆盖率报告
-make cover-html    # 同上，然后在浏览器中打开覆盖率报告
-make vet           # 运行 go vet
-make check         # go vet + 测试
-make clean         # 删除构建产物并清除测试缓存
-```
- -v
+sudo go test -tags integration ./pkg/ebpfmonitors -run '^TestCommandControllerLSM$' -v
 ```
 
 集成测试仅在其私有用户命名空间启用策略，验证未知命名空间、阻止、logger 事件及映射到非零宿主机 UID 的容器 root。仅通过编译不能证明 LSM 行为正确。
@@ -200,3 +174,32 @@ make vet           # 运行 go vet
 make check         # go vet + 测试
 make clean         # 删除构建产物并清除测试缓存
 ```
+
+## Linux 安全工具对比
+
+✓ 原生支持　× 无原生支持　~ 部分支持或需要额外组件
+
+| 功能 | Open Defender | Fail2Ban | CrowdSec | Falco | Wazuh |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| 安全日志分析 | ✓ | ✓ | ✓ | ~ | ✓ |
+| 暴力破解防护 | ✓ | ✓ | ✓ | × | ✓ |
+| 自动封禁 IP 地址 | ✓ | ✓ | ~ | ~ | ✓ |
+| 基于 eBPF 的运行时监控 | ✓ | × | × | ✓ | × |
+| 检测可疑系统活动 | ✓ | ~ | ~ | ✓ | ✓ |
+| 按策略阻止命令执行 | ✓ | × | × | × | × |
+| 自动响应 | ✓ | ✓ | ~ | ~ | ✓ |
+| CPU 和内存使用率监控 | ✓ | × | × | × | ~ |
+| 集中式管理面板 | ~ | ~ | ~ | ~ | ✓ |
+| 基于社区情报的恶意 IP 封禁列表 | × | × | ✓ | × | × |
+| Web 应用防火墙（WAF）集成 | × | × | ✓ | × | × |
+| 通用检测规则语言 | × | × | ✓ | ✓ | ✓ |
+| 文件完整性监控（FIM） | × | × | × | × | ✓ |
+| 核心功能可在没有管理服务器的情况下运行 | ✓ | ✓ | ✓ | ✓ | × |
+| 单个代理即可检测并阻断威胁 | ✓ | ✓ | ~ | ~ | × |
+| 主要用途 | 独立防护 Linux 服务器 | 防止网络服务遭到暴力破解 | 依托社区情报保护面向互联网的服务 | 基于规则检测运行时威胁 | 集中式 SIEM/XDR、安全审计和事件调查 |
+
+Open Defender 将事件导出到独立的 Light Defender Dashboard。CrowdSec 通过 bouncer 组件执行 IP 封禁。Falco 可通过 Falco Talon 响应 Kubernetes 中的威胁。Wazuh 可通过配置系统命令来采集资源指标。
+
+Open Defender 和 Fail2Ban 在主机上各以单个服务运行。上表比较的是部署架构和功能，未纳入性能测试数据。同一项功能在不同工具中的覆盖范围可能有所不同。
+
+**项目文档** · [Open Defender](https://light-defender.ru/open-defender/) · [Fail2Ban](https://github.com/fail2ban/fail2ban) · [CrowdSec](https://docs.crowdsec.net/) · [Falco](https://falco.org/docs/) · [Wazuh](https://documentation.wazuh.com/)
