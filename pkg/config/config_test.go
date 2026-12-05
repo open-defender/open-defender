@@ -93,6 +93,7 @@ func TestValidateProblems(t *testing.T) {
 		{"empty database", func(c *Config) { c.BlockedIPsDatabase = "  " }, ErrEmptyValue},
 		{"bad firewall engine", func(c *Config) { c.FirewallEngine = "unknown" }, ErrInvalidValue},
 		{"empty firewall chains", func(c *Config) { c.FirewallChains = []string{} }, ErrEmptyValue},
+		{"invalid firewall chain", func(c *Config) { c.FirewallChains = []string{"INPUT extra"} }, ErrInvalidValue},
 		{"bad whitelist ip", func(c *Config) { c.IPWhiteList = []string{"nope"} }, ErrInvalidIP},
 		{"bad mode", func(c *Config) { c.SSHMonitor.Mode = "banana" }, ErrInvalidValue},
 		{"bad engine", func(c *Config) { c.SSHMonitor.Mode = "logger"; c.SSHMonitor.Engine = "smoke" }, ErrInvalidValue},
@@ -116,6 +117,11 @@ func TestValidateProblems(t *testing.T) {
 			c.SSHMonitor.Engine = "docker"
 			c.SSHMonitor.UnitName = " "
 		}, ErrEmptyValue},
+		{"invalid journal selector", func(c *Config) {
+			c.SSHMonitor.Mode = "logger"
+			c.SSHMonitor.Engine = "journal"
+			c.SSHMonitor.UnitName = "nginx.service other.service"
+		}, ErrInvalidValue},
 		{"empty pattern", func(c *Config) {
 			c.SSHMonitor.Mode = "logger"
 			c.SSHMonitor.Engine = "journal"
@@ -193,6 +199,14 @@ func TestValidateProblems(t *testing.T) {
 				t.Fatalf("Validate() did not report %v", tt.want)
 			}
 		})
+	}
+}
+
+func TestValidateJournalUnit(t *testing.T) {
+	for _, unit := range []string{"sshd", "postgresql@16-main.service", "worker@[0-9]?.service", "*.socket", "-.mount", "dev-disk-by\\x2duuid.device"} {
+		if err := ValidateJournalUnit(unit); err != nil {
+			t.Errorf("ValidateJournalUnit(%q) error = %v", unit, err)
+		}
 	}
 }
 

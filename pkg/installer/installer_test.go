@@ -9,17 +9,17 @@ import (
 	"testing"
 )
 
-func stubRunCommand(t *testing.T, fn func(name string, args ...string) ([]byte, error)) {
+func stubRunSystemctl(t *testing.T, fn func(action string) ([]byte, error)) {
 	t.Helper()
-	original := runCommand
-	runCommand = fn
-	t.Cleanup(func() { runCommand = original })
+	original := runSystemctl
+	runSystemctl = fn
+	t.Cleanup(func() { runSystemctl = original })
 }
 
 func okRun(t *testing.T) *[]string {
 	seen := &[]string{}
-	stubRunCommand(t, func(name string, args ...string) ([]byte, error) {
-		*seen = append(*seen, strings.Join(append([]string{name}, args...), " "))
+	stubRunSystemctl(t, func(action string) ([]byte, error) {
+		*seen = append(*seen, action)
 		return nil, nil
 	})
 	return seen
@@ -49,16 +49,16 @@ func TestStartStopRestart(t *testing.T) {
 		t.Fatalf("Restart() error: %v", err)
 	}
 
-	want := []string{"systemctl start open-defender", "systemctl stop open-defender", "systemctl restart open-defender"}
+	want := []string{"start", "stop", "restart"}
 	if strings.Join(*seen, "|") != strings.Join(want, "|") {
 		t.Fatalf("commands = %v, want %v", *seen, want)
 	}
 }
 
 func TestServiceCommandFailures(t *testing.T) {
-	fail := func(string, ...string) ([]byte, error) { return []byte("boom"), errors.New("exit 1") }
+	fail := func(string) ([]byte, error) { return []byte("boom"), errors.New("exit 1") }
 
-	stubRunCommand(t, fail)
+	stubRunSystemctl(t, fail)
 	if err := New().Start(); !errors.Is(err, ErrStartService) {
 		t.Errorf("Start() error = %v, want ErrStartService", err)
 	}
@@ -219,11 +219,9 @@ func TestEnableService(t *testing.T) {
 	t.Run("failures", func(t *testing.T) {
 		for _, failArg := range []string{"daemon-reload", "enable", "restart"} {
 			failArg := failArg
-			stubRunCommand(t, func(name string, args ...string) ([]byte, error) {
-				for _, a := range args {
-					if a == failArg {
-						return []byte("boom"), errors.New("exit 1")
-					}
+			stubRunSystemctl(t, func(action string) ([]byte, error) {
+				if action == failArg {
+					return []byte("boom"), errors.New("exit 1")
 				}
 				return nil, nil
 			})
@@ -270,7 +268,7 @@ func TestInstall(t *testing.T) {
 	})
 
 	t.Run("enable service fails", func(t *testing.T) {
-		stubRunCommand(t, func(string, ...string) ([]byte, error) { return []byte("boom"), errors.New("exit 1") })
+		stubRunSystemctl(t, func(string) ([]byte, error) { return []byte("boom"), errors.New("exit 1") })
 		dir := t.TempDir()
 		i := &installer{
 			binaryPath: filepath.Join(dir, "open-defender"),

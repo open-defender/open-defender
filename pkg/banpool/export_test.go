@@ -6,8 +6,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
+
+	"open-defender/pkg/config"
 )
 
 func NewBanPoolForTest(repository Repository, firewall Firewall) BanPool {
@@ -53,6 +56,36 @@ func hasArg(args []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestFirewallRejectsInvalidChainsBeforeRunningCommands(t *testing.T) {
+	stubRunCommand(t, func(string, ...string) ([]byte, error) {
+		t.Fatal("runCommand must not be called for an invalid chain")
+		return nil, nil
+	})
+	for _, name := range []string{"--help", "INPUT extra", "input;"} {
+		if _, err := NewFirewall("nftables", []string{"input", name}); !errors.Is(err, config.ErrInvalidValue) {
+			t.Errorf("NewFirewall() with chain %q error = %v, want ErrInvalidValue", name, err)
+		}
+	}
+}
+
+func TestFirewallCopiesValidatedChainNames(t *testing.T) {
+	chains := []string{"DOCKER-USER"}
+	fw, err := NewFirewall("iptables", chains)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chains[0] = "changed"
+	stubRunCommand(t, func(_ string, args ...string) ([]byte, error) {
+		if !hasArg(args, "DOCKER-USER") {
+			t.Fatalf("firewall command lost the validated chain: %v", args)
+		}
+		return nil, nil
+	})
+	if err := fw.Ban("192.0.2.1"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestFirewallRejectsInvalidIP(t *testing.T) {
@@ -225,6 +258,50 @@ func TestFirewallUnban(t *testing.T) {
 	}
 	if len(calls) != 2 || !hasArg(calls[1], "--delete") {
 		t.Fatalf("Unban() calls = %v, want --check then --delete", calls)
+	}
+}
+
+func TestNftablesUnbanValidatesHandle(t *testing.T) {
+	for _, tc := range []struct {
+		handle string
+		valid  bool
+	}{
+		{handle: "18446744073709551615", valid: true},
+		{handle: "18446744073709551616"},
+		{handle: "0"},
+		{handle: "23 extra"},
+	} {
+		t.Run(tc.handle, func(t *testing.T) {
+			const ip = "192.0.2.1"
+			var deletion []string
+			stubRunCommand(t, func(name string, args ...string) ([]byte, error) {
+				if name != "nft" {
+					t.Fatalf("unexpected command: %s %v", name, args)
+				}
+				if slices.Equal(args, []string{"-a", "list", "chain", "inet", "filter", nftablesBanChain}) {
+					return []byte("ip saddr " + ip + " drop # handle " + tc.handle + "\n"), nil
+				}
+				if args[0] == "delete" {
+					deletion = args
+				}
+				return nil, nil
+			})
+			fw, err := NewFirewall("nftables")
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = fw.Unban(ip)
+			if !tc.valid {
+				if !errors.Is(err, ErrCantUnbanIP) || deletion != nil {
+					t.Fatalf("Unban() error = %v, delete arguments = %v, want rejection", err, deletion)
+				}
+				return
+			}
+			want := []string{"delete", "rule", "inet", "filter", nftablesBanChain, "handle", tc.handle}
+			if err != nil || !slices.Equal(deletion, want) {
+				t.Fatalf("Unban() error = %v, delete arguments = %v, want %v", err, deletion, want)
+			}
+		})
 	}
 }
 

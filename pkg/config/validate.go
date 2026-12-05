@@ -38,7 +38,31 @@ var (
 	validModes           = []string{modeDisabled, "logger", modeBlocker}
 	validEngines         = []string{engineSyslog, "journal", "docker"}
 	validFirewallEngines = []string{"iptables", "nftables", "firewalld"}
+	firewallChainName    = regexp.MustCompile("^[A-Za-z0-9_][A-Za-z0-9_./-]*$")
+	journalUnitSelector  = regexp.MustCompile("^[A-Za-z0-9_.:@\\\\*?\\[\\]!^-]+$")
 )
+
+// ValidateFirewallChain checks that the name is a single firewall chain argument.
+func ValidateFirewallChain(name string) error {
+	if strings.TrimSpace(name) == "" {
+		return ErrEmptyValue
+	}
+	if !firewallChainName.MatchString(name) {
+		return fmt.Errorf("%w: invalid firewall chain name %q", ErrInvalidValue, name)
+	}
+	return nil
+}
+
+// ValidateJournalUnit checks a journalctl unit name or glob.
+func ValidateJournalUnit(unit string) error {
+	if strings.TrimSpace(unit) == "" {
+		return ErrEmptyValue
+	}
+	if !journalUnitSelector.MatchString(unit) {
+		return fmt.Errorf("%w: invalid journal unit selector %q", ErrInvalidValue, unit)
+	}
+	return nil
+}
 
 func (c *Config) Validate() []error {
 	var problems []error
@@ -53,8 +77,8 @@ func (c *Config) Validate() []error {
 		problems = append(problems, fmt.Errorf("firewall_chains: %w", ErrEmptyValue))
 	}
 	for _, chain := range c.FirewallChains {
-		if strings.TrimSpace(chain) == "" {
-			problems = append(problems, fmt.Errorf("firewall_chains: %w", ErrEmptyValue))
+		if err := ValidateFirewallChain(chain); err != nil {
+			problems = append(problems, fmt.Errorf("firewall_chains: %w", err))
 		}
 	}
 
@@ -102,6 +126,10 @@ func (c *Config) validateBase(name string, bm *BaseFields) []error {
 			problems = append(problems, fmt.Errorf("%s.log_path: %w: %v", name, ErrLogFileNotReadable, err))
 		}
 
+	case bm.Engine == "journal":
+		if err := ValidateJournalUnit(bm.UnitName); err != nil {
+			problems = append(problems, fmt.Errorf("%s.unit_name: %w", name, err))
+		}
 	default:
 		if strings.TrimSpace(bm.UnitName) == "" {
 			problems = append(problems, fmt.Errorf("%s.unit_name: %w: the %s engine reads it", name, ErrEmptyValue, bm.Engine))

@@ -114,12 +114,13 @@ func attachToDocker(ctx context.Context, containerName string, logsChan chan<- s
 }
 
 func attachToJournal(ctx context.Context, unitName string, logsChan chan<- string) error {
-	if _, err := exec.LookPath(journalctlCommand); err != nil {
-		return fmt.Errorf("%w: %v", ErrCantConnectToJournal, err)
+	if err := config.ValidateJournalUnit(unitName); err != nil {
+		return fmt.Errorf("%w: %w", ErrCantConnectToJournal, err)
 	}
 
+	// #nosec G204 -- The executable is fixed and the validated selector stays in one --unit argument.
 	command := exec.CommandContext(ctx, journalctlCommand,
-		"--unit", unitName, "--follow", "--lines", "0", "--output", "cat")
+		"--unit="+unitName, "--follow", "--lines", "0", "--output", "cat")
 
 	stdout, err := command.StdoutPipe()
 	if err != nil {

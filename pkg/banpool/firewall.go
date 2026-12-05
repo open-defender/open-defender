@@ -7,7 +7,11 @@ import (
 	"log"
 	"net"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
+
+	"open-defender/pkg/config"
 )
 
 const (
@@ -18,7 +22,13 @@ const (
 )
 
 var runCommand = func(name string, args ...string) ([]byte, error) {
-	return exec.Command(name, args...).CombinedOutput()
+	switch name {
+	case "iptables", "nft", "firewall-cmd":
+		// #nosec G204 -- The executable is allowlisted. Callers use fixed operations, validated chain names and IPs, and decimal handles.
+		return exec.Command(name, args...).CombinedOutput()
+	default:
+		return nil, fmt.Errorf("%w: unsupported firewall command %q", config.ErrInvalidValue, name)
+	}
 }
 
 type Firewall interface {
@@ -34,10 +44,16 @@ type firewall struct {
 func NewFirewall(fwEngine string, chains ...[]string) (Firewall, error) {
 	firewallChains := []string{"INPUT"}
 	if len(chains) != 0 && len(chains[0]) != 0 {
-		firewallChains = chains[0]
+		firewallChains = slices.Clone(chains[0])
 	}
 	if fwEngine == "nftables" && len(chains) == 0 {
 		firewallChains = []string{nftablesBanChain}
+	}
+
+	for _, chain := range firewallChains {
+		if err := config.ValidateFirewallChain(chain); err != nil {
+			return nil, fmt.Errorf("banpool.firewall.NewFirewall -> %w", err)
+		}
 	}
 
 	fw := &firewall{fwEngine: fwEngine, chains: firewallChains}
@@ -233,8 +249,12 @@ func (f *firewall) deleteNftablesRule(chain, ip string) error {
 		if len(parts) != 2 {
 			continue
 		}
-		handle := strings.TrimSpace(parts[1])
-		if output, err := runCommand("nft", "delete", "rule", "inet", "filter", chain, "handle", handle); err != nil {
+		handleText := strings.TrimSpace(parts[1])
+		handle, err := strconv.ParseUint(handleText, 10, 64)
+		if err != nil || handle == 0 {
+			return fmt.Errorf("banpool.firewall.Unban(ip: %s) -> %w: invalid nft handle %q", ip, ErrCantUnbanIP, handleText)
+		}
+		if output, err := runCommand("nft", "delete", "rule", "inet", "filter", chain, "handle", strconv.FormatUint(handle, 10)); err != nil {
 			return fmt.Errorf("banpool.firewall.Unban(ip: %s) -> %w: %v: %s", ip, ErrCantUnbanIP, err, output)
 		}
 	}
