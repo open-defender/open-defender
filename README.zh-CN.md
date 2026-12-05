@@ -1,6 +1,14 @@
 # Open Defender
 
 ![coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/fridalif/7fa26c09b8c489d79bbbaf8d53726345/raw/open-defender-coverage.json)
+[![Release](https://img.shields.io/github/v/release/open-defender/open-defender)](https://github.com/open-defender/open-defender/releases/latest)
+[![License](https://img.shields.io/github/license/open-defender/open-defender)](https://github.com/open-defender/open-defender/blob/main/LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/open-defender/open-defender/total)](https://github.com/open-defender/open-defender/releases)
+![Linux](https://img.shields.io/badge/platform-Linux-blue?logo=linux)
+![Architectures](https://img.shields.io/badge/arch-amd64%20%7C%20arm64%20%7C%20386%20%7C%20arm32-blue)
+![eBPF](https://img.shields.io/badge/runtime-eBPF-orange)
+![EDR](https://img.shields.io/badge/security-EDR-blue)
+![Standalone](https://img.shields.io/badge/deployment-standalone-brightgreen)
 
 ![open-defender.jpg](./open-defender.webp)
 
