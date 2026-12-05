@@ -8,12 +8,45 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/cilium/ebpf"
 	"open-defender/pkg/protocol"
 )
+
+func TestDiscoverCurrentProcessNamespaces(t *testing.T) {
+	for _, ns := range []struct {
+		name   string
+		mounts bool
+	}{
+		{name: "user"},
+		{name: "mnt", mounts: true},
+	} {
+		t.Run(ns.name, func(t *testing.T) {
+			info, err := os.Stat("/proc/self/ns/" + ns.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			contexts, err := discoverCommandContexts(t.Context(), nil, ns.mounts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer closeNamespaces(contexts)
+			for _, entry := range contexts {
+				got, err := entry.handle.Stat()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if os.SameFile(info, got) {
+					return
+				}
+			}
+			t.Errorf("namespace inode %d was not discovered", info.Sys().(*syscall.Stat_t).Ino)
+		})
+	}
+}
 
 func TestCommandEventExport(t *testing.T) {
 	for _, tc := range []struct {

@@ -5,6 +5,7 @@ import (
 	"math"
 	"net"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -97,8 +98,8 @@ func (c *Config) validateBase(name string, bm *BaseFields) []error {
 			break
 		}
 
-		if _, err := os.Stat(bm.LogPath); err != nil {
-			problems = append(problems, fmt.Errorf("%s.log_path: %w: %s", name, ErrLogFileNotReadable, bm.LogPath))
+		if err := validateLogPath(bm.LogPath); err != nil {
+			problems = append(problems, fmt.Errorf("%s.log_path: %w: %v", name, ErrLogFileNotReadable, err))
 		}
 
 	default:
@@ -114,6 +115,23 @@ func (c *Config) validateBase(name string, bm *BaseFields) []error {
 	}
 
 	return append(problems, validateMonitorDurations(name, bm.Mode, bm.WindowSeconds, bm.BanSeconds)...)
+}
+
+func validateLogPath(path string) error {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
+	info, err := root.Stat(filepath.Base(path))
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%q is not a regular file", path)
+	}
+	return nil
 }
 
 func validateMonitorDurations(name, mode string, windowSeconds, banSeconds uint64) []error {

@@ -164,10 +164,6 @@ func (u *updater) download(url string) (string, error) {
 
 	target := u.svc.BinaryPath()
 
-	if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-		return "", fmt.Errorf("updater.download() -> %w: %v", ErrWriteBinary, err)
-	}
-
 	file, err := createTemp(filepath.Dir(target), filepath.Base(target)+".new-*")
 	if err != nil {
 		return "", fmt.Errorf("updater.download() -> %w: %v", ErrWriteBinary, err)

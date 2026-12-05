@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 
@@ -104,6 +105,11 @@ func TestValidateProblems(t *testing.T) {
 			c.SSHMonitor.Mode = "logger"
 			c.SSHMonitor.Engine = "syslog"
 			c.SSHMonitor.LogPath = "/no/such/log"
+		}, ErrLogFileNotReadable},
+		{"syslog directory", func(c *Config) {
+			c.SSHMonitor.Mode = "logger"
+			c.SSHMonitor.Engine = "syslog"
+			c.SSHMonitor.LogPath = filepath.Dir(existing)
 		}, ErrLogFileNotReadable},
 		{"docker empty unit", func(c *Config) {
 			c.SSHMonitor.Mode = "logger"
@@ -422,6 +428,62 @@ func TestLoadConfigErrors(t *testing.T) {
 			t.Fatalf("error = %v, want ErrMarshalConfig", err)
 		}
 	})
+}
+
+func TestSaveConfigReplacesExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte("old"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, statErr := original.Stat()
+	if err := errors.Join(statErr, original.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if err := New().SaveConfig(path); err != nil {
+		t.Fatal(err)
+	}
+	current, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.SameFile(old, current) {
+		t.Fatal("SaveConfig() reused the original file")
+	}
+	if runtime.GOOS != "windows" && current.Mode().Perm() != 0600 {
+		t.Errorf("config mode = %04o, want 0600", current.Mode().Perm())
+	}
+	if err := New().LoadConfigReadOnly(path); err != nil {
+		t.Fatalf("replacement config cannot be loaded: %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("config directory contains %d files, want 1", len(entries))
+	}
+}
+
+func TestLoadConfigRejectsSymlinkOutsideDirectory(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "config.yaml")
+	if err := New().SaveConfig(outside); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.Symlink(outside, path); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlinks are unavailable: %v", err)
+		}
+		t.Fatal(err)
+	}
+	if err := New().LoadConfigReadOnly(path); !errors.Is(err, ErrStatConfig) {
+		t.Fatalf("LoadConfigReadOnly() error = %v, want ErrStatConfig", err)
+	}
 }
 
 func TestSaveConfigErrors(t *testing.T) {

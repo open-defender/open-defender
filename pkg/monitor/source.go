@@ -10,7 +10,9 @@ import (
 	"open-defender/pkg/config"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/docker/docker/api/types/container"
@@ -243,7 +245,7 @@ func openLogFile(ctx context.Context, path string) (*os.File, error) {
 	for range openLogFileRetries {
 		var file *os.File
 
-		file, err = os.Open(path)
+		file, err = openRegularLog(path)
 		if err == nil {
 			return file, nil
 		}
@@ -256,4 +258,35 @@ func openLogFile(ctx context.Context, path string) (*os.File, error) {
 	}
 
 	return nil, fmt.Errorf("%w: %v", ErrCantOpenLogFile, err)
+}
+
+func openRegularLog(path string) (*os.File, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+
+	name := filepath.Base(path)
+	info, err := root.Stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%q is not a regular file", path)
+	}
+
+	file, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	info, err = file.Stat()
+	if err == nil && info.Mode().IsRegular() {
+		return file, nil
+	}
+	_ = file.Close()
+	if err != nil {
+		return nil, err
+	}
+	return nil, fmt.Errorf("%q is not a regular file", path)
 }

@@ -82,7 +82,7 @@ type repository struct {
 }
 
 func NewRepository(databasePath string) (Repository, error) {
-	if err := os.MkdirAll(filepath.Dir(databasePath), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(databasePath), 0750); err != nil {
 		return nil, fmt.Errorf("banpool.NewRepository(databasePath: %s) -> %w: %v", databasePath, ErrCantCreateDatabaseDir, err)
 	}
 

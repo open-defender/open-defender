@@ -30,7 +30,7 @@ func TestServiceNameAndBinaryPath(t *testing.T) {
 	if i.ServiceName() != serviceName {
 		t.Errorf("ServiceName() = %q", i.ServiceName())
 	}
-	if i.BinaryPath() != filepath.Join("/", "usr", "bin", serviceName) {
+	if i.BinaryPath() != "/usr/bin/"+serviceName {
 		t.Errorf("BinaryPath() = %q", i.BinaryPath())
 	}
 }
@@ -166,7 +166,7 @@ func TestInstallBinary(t *testing.T) {
 	})
 
 	t.Run("success", func(t *testing.T) {
-		i := &installer{binaryPath: filepath.Join(t.TempDir(), "bin", "open-defender")}
+		i := &installer{binaryPath: filepath.Join(t.TempDir(), "open-defender")}
 		if err := i.installBinary(); err != nil {
 			t.Fatalf("error = %v", err)
 		}
@@ -239,8 +239,8 @@ func TestInstall(t *testing.T) {
 		okRun(t)
 		dir := t.TempDir()
 		i := &installer{
-			binaryPath: filepath.Join(dir, "bin", "open-defender"),
-			unitPath:   filepath.Join(dir, "unit", "open-defender.service"),
+			binaryPath: filepath.Join(dir, "open-defender"),
+			unitPath:   filepath.Join(dir, "open-defender.service"),
 		}
 		if err := i.Install(); err != nil {
 			t.Fatalf("Install() error: %v", err)
@@ -261,7 +261,7 @@ func TestInstall(t *testing.T) {
 			t.Fatal(err)
 		}
 		i := &installer{
-			binaryPath: filepath.Join(t.TempDir(), "bin", "open-defender"),
+			binaryPath: filepath.Join(t.TempDir(), "open-defender"),
 			unitPath:   filepath.Join(blocker, "sub", "od.service"),
 		}
 		if err := i.Install(); !errors.Is(err, ErrCreateUnitDir) {
@@ -273,8 +273,8 @@ func TestInstall(t *testing.T) {
 		stubRunCommand(t, func(string, ...string) ([]byte, error) { return []byte("boom"), errors.New("exit 1") })
 		dir := t.TempDir()
 		i := &installer{
-			binaryPath: filepath.Join(dir, "bin", "open-defender"),
-			unitPath:   filepath.Join(dir, "unit", "open-defender.service"),
+			binaryPath: filepath.Join(dir, "open-defender"),
+			unitPath:   filepath.Join(dir, "open-defender.service"),
 		}
 		if err := i.Install(); !errors.Is(err, ErrDaemonReload) {
 			t.Fatalf("error = %v, want ErrDaemonReload", err)

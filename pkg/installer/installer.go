@@ -128,8 +128,13 @@ func (i *installer) installBinary() error {
 	}
 	defer source.Close()
 
-	if err := os.MkdirAll(filepath.Dir(i.binaryPath), 0755); err != nil {
+	dir := filepath.Dir(i.binaryPath)
+	info, err := os.Stat(dir)
+	if err != nil {
 		return fmt.Errorf("installer.installBinary() -> %w: %v", ErrCreateBinaryDir, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("installer.installBinary() -> %w: %q is not a directory", ErrCreateBinaryDir, dir)
 	}
 
 	if err := os.Remove(i.binaryPath); err != nil && !os.IsNotExist(err) {
@@ -150,13 +155,16 @@ func (i *installer) installBinary() error {
 }
 
 func (i *installer) installUnit() error {
-	if err := os.MkdirAll(filepath.Dir(i.unitPath), 0755); err != nil {
+	root, err := os.OpenRoot(filepath.Dir(i.unitPath))
+	if err != nil {
 		return fmt.Errorf("installer.installUnit() -> %w: %v", ErrCreateUnitDir, err)
 	}
+	defer root.Close()
 
 	unit := fmt.Sprintf(unitTemplate, i.binaryPath)
 
-	if err := os.WriteFile(i.unitPath, []byte(unit), 0644); err != nil {
+	// #nosec G306 -- The systemd unit is public metadata and contains no credentials.
+	if err := root.WriteFile(filepath.Base(i.unitPath), []byte(unit), 0644); err != nil {
 		return fmt.Errorf("installer.installUnit() -> %w: %v", ErrWriteUnit, err)
 	}
 

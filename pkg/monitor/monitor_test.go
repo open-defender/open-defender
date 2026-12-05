@@ -531,6 +531,30 @@ func TestSaveSnapshot(t *testing.T) {
 	})
 }
 
+func TestWriteSnapshotFileDoesNotOverwrite(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	const name = "snapshot.sp"
+	if err := writeSnapshotFile(root, name, nil); err != nil {
+		t.Fatal(err)
+	}
+	info, err := root.Stat(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Errorf("snapshot mode = %04o, want 0600", info.Mode().Perm())
+	}
+	if err := writeSnapshotFile(root, name, nil); !errors.Is(err, os.ErrExist) {
+		t.Errorf("second writeSnapshotFile() error = %v, want os.ErrExist", err)
+	}
+}
+
 func TestWriteSnapshotFlushError(t *testing.T) {
 	f, err := os.CreateTemp(t.TempDir(), "snap")
 	if err != nil {
@@ -597,6 +621,27 @@ func TestOpenLogFile(t *testing.T) {
 			t.Fatalf("error = %v, want ErrCantOpenLogFile", err)
 		}
 	})
+}
+
+func TestOpenRegularLogRejectsPathsOutsideDirectory(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "log")
+	if err := os.WriteFile(outside, []byte("outside"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	target, err := filepath.Rel(dir, outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "log")
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	file, err := openRegularLog(path)
+	if err == nil {
+		file.Close()
+		t.Fatal("openRegularLog opened a symlink outside the log directory")
+	}
 }
 
 func TestConnectToSyslog(t *testing.T) {
