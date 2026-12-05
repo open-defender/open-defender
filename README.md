@@ -4,28 +4,30 @@
 
 ![open-defender.jpg](./open-defender.webp)
 
-Open Defender is a free, open-source, standalone security agent for Linux servers, combining endpoint detection and response (EDR), eBPF runtime monitoring, brute-force prevention, and security auditing.
+Open Defender is a free, open-source, standalone security agent for Linux servers, combining endpoint detection and response (EDR), eBPF runtime monitoring, and brute-force prevention.
 
 The agent can send events from multiple servers to [Light Defender Dashboard](https://dashboard.light-defender.ru/?lang=en) over an end-to-end encrypted WebSocket connection. Set up event export in the `exporter` section of `config.yaml`. The agent continues detecting threats and blocking IPs locally if the dashboard is unavailable. See the [export protocol](./CLIENT.md) and the [Open Defender product page](https://light-defender.ru/open-defender).
 
-Objectives:
-- [x] Service Installation
-- [x] SSH Monitor (AntiBrute)
-- [x] Web Monitor (AntiRecon + AntiBrute)
-- [x] Database Monitor (Antibrute)
-- [x] Resource Monitor with top'ing proccesses in overloads
-- [ ] eBPF Monitoring
-    - [x] Network Monitor (AntiRecon)
-    - [x] Command Execution (with block for definite users)
-    - [ ] New Kernel Modules (with block)
-    - [ ] New Crontabs (with block)
-    - [ ] New Services (with block)
-    - [ ] New Records in .*rc, .profile and other
-- [ ] ...
-- [ ] Security Audit Mode
-    - [ ] Weak Configs
-    - [ ] Weak Passwords
-    - [ ]  ...
+## Features
+
+- **Service Management** - system service installation.
+- **SSH Protection** - brute-force attack detection and prevention.
+- **Web Protection** - reconnaissance and brute-force protection.
+- **Database Protection** - brute-force protection.
+- **Resource Monitoring** - identification of resource-intensive processes during system overload.
+- **eBPF Runtime Security** - network reconnaissance detection, command execution monitoring and user-specific command blocking.
+
+## Roadmap
+
+Planned security capabilities:
+
+- [ ] Container escape detection
+- [ ] Fileless malware detection
+- [ ] Persistence detection
+- [ ] Reverse shell detection
+- [ ] Outbound firewall
+- [ ] Ransomware detection
+- [ ] Privilege escalation detection
 
 ## Installation
 
