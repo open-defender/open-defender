@@ -122,6 +122,11 @@ func (bp *banPool) RestoreBans(ctx context.Context) error {
 }
 
 func (bp *banPool) BanIP(ctx context.Context, ip string, banSeconds uint64) (bool, error) {
+	duration, err := config.DurationFromSeconds(banSeconds)
+	if err != nil {
+		return false, fmt.Errorf("banpool.BanIP(ip: %s): ban_seconds: %w", ip, err)
+	}
+
 	bp.mutex.Lock()
 	defer bp.mutex.Unlock()
 
@@ -130,7 +135,7 @@ func (bp *banPool) BanIP(ctx context.Context, ip string, banSeconds uint64) (boo
 	ban := &Ban{
 		IP:          ip,
 		BannedAt:    now,
-		BannedUntil: now.Add(time.Duration(banSeconds) * time.Second),
+		BannedUntil: now.Add(duration),
 	}
 
 	current, err := bp.repository.Get(ip)

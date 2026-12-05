@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -186,6 +187,40 @@ func TestValidateProblems(t *testing.T) {
 				t.Fatalf("Validate() did not report %v", tt.want)
 			}
 		})
+	}
+}
+
+func TestMonitorDurationLimits(t *testing.T) {
+	const maxSeconds = 9_223_372_036
+	if got, err := DurationFromSeconds(maxSeconds); err != nil || got != maxSeconds*time.Second {
+		t.Fatalf("DurationFromSeconds(%d) = %v, %v", maxSeconds, got, err)
+	}
+
+	cfg := disabledConfig()
+	cfg.SSHMonitor.Mode = "blocker"
+	cfg.SSHMonitor.Engine = "journal"
+	cfg.SSHMonitor.WindowSeconds = maxSeconds
+	cfg.SSHMonitor.BanSeconds = maxSeconds
+	network := &cfg.EbpfMonitors.NetworkAntirecon
+	network.Mode = "blocker"
+	network.WindowSeconds = maxSeconds
+	network.BanSeconds = maxSeconds
+	if problems := cfg.Validate(); len(problems) != 0 {
+		t.Fatalf("Validate() rejected maximum durations: %v", problems)
+	}
+
+	cfg.SSHMonitor.WindowSeconds++
+	cfg.SSHMonitor.BanSeconds++
+	network.WindowSeconds++
+	network.BanSeconds++
+	problems := cfg.Validate()
+	if len(problems) != 4 {
+		t.Fatalf("Validate() reported %d problems, want 4: %v", len(problems), problems)
+	}
+	for _, err := range problems {
+		if !errors.Is(err, ErrInvalidValue) {
+			t.Errorf("Validate() error = %v, want ErrInvalidValue", err)
+		}
 	}
 }
 

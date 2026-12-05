@@ -70,14 +70,20 @@ func TestIPString(t *testing.T) {
 }
 
 func TestPortsToSet(t *testing.T) {
-	set := portsToSet([]uint64{22, 80, 65535})
-	if len(set) != 3 {
-		t.Fatalf("len = %d, want 3", len(set))
+	set, err := portsToSet([]uint64{0, 22, 80, 65535})
+	if err != nil {
+		t.Fatalf("portsToSet() error = %v", err)
 	}
-	for _, port := range []uint16{22, 80, 65535} {
+	if len(set) != 4 {
+		t.Fatalf("len = %d, want 4", len(set))
+	}
+	for _, port := range []uint16{0, 22, 80, 65535} {
 		if _, ok := set[port]; !ok {
 			t.Errorf("port %d missing", port)
 		}
+	}
+	if _, err := portsToSet([]uint64{22, 65536}); !errors.Is(err, config.ErrInvalidValue) {
+		t.Errorf("portsToSet() error = %v, want ErrInvalidValue", err)
 	}
 }
 
