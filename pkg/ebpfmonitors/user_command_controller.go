@@ -8,13 +8,13 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log"
 	"os"
-	"path/filepath"
 	"strconv"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"open-defender/pkg/config"
@@ -26,6 +26,7 @@ import (
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
 	"github.com/cilium/ebpf/rlimit"
+	"golang.org/x/sys/unix"
 )
 
 //go:generate go run github.com/cilium/ebpf/cmd/bpf2go -output-dir=gobpfs -target bpfel UserCommandController bpf/user_command_controller.bpf.c -- -I./bpf -O2 -Wall -g
@@ -110,7 +111,13 @@ func discoverCommandContexts(ctx context.Context, uids []uint32, mounts bool) (m
 	if mounts {
 		namespacePath = "ns/mnt"
 	}
-	dirs, err := os.ReadDir("/proc")
+	proc, err := os.OpenRoot("/proc")
+	if err != nil {
+		return nil, err
+	}
+	defer proc.Close()
+
+	dirs, err := fs.ReadDir(proc.FS(), ".")
 	if err != nil {
 		return nil, err
 	}
@@ -123,44 +130,45 @@ func discoverCommandContexts(ctx context.Context, uids []uint32, mounts bool) (m
 		if _, err := strconv.ParseUint(dir.Name(), 10, 32); err != nil {
 			continue
 		}
-		proc := filepath.Join("/proc", dir.Name())
-		procFD, err := os.Open(proc)
+		procDir, err := proc.Open(dir.Name())
 		if err != nil {
 			continue
 		}
-		base := fmt.Sprintf("/proc/self/fd/%d", procFD.Fd())
-		handle, err := os.Open(filepath.Join(base, namespacePath))
+		procFD := int(procDir.Fd())
+		nsFD, err := unix.Openat(procFD, namespacePath, unix.O_RDONLY|unix.O_CLOEXEC, 0)
 		if err != nil {
-			_ = procFD.Close()
+			_ = procDir.Close()
 			continue
 		}
-		st, err := handle.Stat()
-		if err != nil {
+		handle := os.NewFile(uintptr(nsFD), namespacePath)
+		var before unix.Stat_t
+		if err := unix.Fstat(nsFD, &before); err != nil {
 			_ = handle.Close()
-			_ = procFD.Close()
+			_ = procDir.Close()
 			continue
 		}
-		ino := st.Sys().(*syscall.Stat_t).Ino
+		ino := before.Ino
 		if ino > 0xffffffff {
 			_ = handle.Close()
-			_ = procFD.Close()
+			_ = procDir.Close()
 			continue
 		}
 		ns := uint32(ino)
 		if _, exists := states[ns]; exists {
 			_ = handle.Close()
-			_ = procFD.Close()
+			_ = procDir.Close()
 			continue
 		}
 		if mounts {
 			states[ns] = &commandNamespace{handle: handle}
-			_ = procFD.Close()
+			_ = procDir.Close()
 			continue
 		}
-		mapping, err := os.ReadFile(filepath.Join(base, "uid_map"))
-		after, statErr := os.Stat(filepath.Join(base, "ns/user"))
-		_ = procFD.Close()
-		if err != nil || statErr != nil || !os.SameFile(st, after) {
+		mapping, err := readProcUIDMap(procFD)
+		var after unix.Stat_t
+		statErr := unix.Fstatat(procFD, namespacePath, &after, 0)
+		_ = procDir.Close()
+		if err != nil || statErr != nil || before.Dev != after.Dev || before.Ino != after.Ino {
 			_ = handle.Close()
 			continue
 		}
@@ -176,6 +184,16 @@ func discoverCommandContexts(ctx context.Context, uids []uint32, mounts bool) (m
 		states[ns] = &commandNamespace{handle: handle, root: root, users: users}
 	}
 	return states, nil
+}
+
+func readProcUIDMap(procFD int) ([]byte, error) {
+	fd, err := unix.Openat(procFD, "uid_map", unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, err
+	}
+	file := os.NewFile(uintptr(fd), "uid_map")
+	data, readErr := io.ReadAll(file)
+	return data, errors.Join(readErr, file.Close())
 }
 
 func (m *userCommandControllerMonitor) Run() error {

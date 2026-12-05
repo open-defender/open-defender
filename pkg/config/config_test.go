@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -91,6 +93,7 @@ func TestValidateProblems(t *testing.T) {
 		{"empty database", func(c *Config) { c.BlockedIPsDatabase = "  " }, ErrEmptyValue},
 		{"bad firewall engine", func(c *Config) { c.FirewallEngine = "unknown" }, ErrInvalidValue},
 		{"empty firewall chains", func(c *Config) { c.FirewallChains = []string{} }, ErrEmptyValue},
+		{"invalid firewall chain", func(c *Config) { c.FirewallChains = []string{"INPUT extra"} }, ErrInvalidValue},
 		{"bad whitelist ip", func(c *Config) { c.IPWhiteList = []string{"nope"} }, ErrInvalidIP},
 		{"bad mode", func(c *Config) { c.SSHMonitor.Mode = "banana" }, ErrInvalidValue},
 		{"bad engine", func(c *Config) { c.SSHMonitor.Mode = "logger"; c.SSHMonitor.Engine = "smoke" }, ErrInvalidValue},
@@ -104,11 +107,21 @@ func TestValidateProblems(t *testing.T) {
 			c.SSHMonitor.Engine = "syslog"
 			c.SSHMonitor.LogPath = "/no/such/log"
 		}, ErrLogFileNotReadable},
+		{"syslog directory", func(c *Config) {
+			c.SSHMonitor.Mode = "logger"
+			c.SSHMonitor.Engine = "syslog"
+			c.SSHMonitor.LogPath = filepath.Dir(existing)
+		}, ErrLogFileNotReadable},
 		{"docker empty unit", func(c *Config) {
 			c.SSHMonitor.Mode = "logger"
 			c.SSHMonitor.Engine = "docker"
 			c.SSHMonitor.UnitName = " "
 		}, ErrEmptyValue},
+		{"invalid journal selector", func(c *Config) {
+			c.SSHMonitor.Mode = "logger"
+			c.SSHMonitor.Engine = "journal"
+			c.SSHMonitor.UnitName = "nginx.service other.service"
+		}, ErrInvalidValue},
 		{"empty pattern", func(c *Config) {
 			c.SSHMonitor.Mode = "logger"
 			c.SSHMonitor.Engine = "journal"
@@ -186,6 +199,48 @@ func TestValidateProblems(t *testing.T) {
 				t.Fatalf("Validate() did not report %v", tt.want)
 			}
 		})
+	}
+}
+
+func TestValidateJournalUnit(t *testing.T) {
+	for _, unit := range []string{"sshd", "postgresql@16-main.service", "worker@[0-9]?.service", "*.socket", "-.mount", "dev-disk-by\\x2duuid.device"} {
+		if err := ValidateJournalUnit(unit); err != nil {
+			t.Errorf("ValidateJournalUnit(%q) error = %v", unit, err)
+		}
+	}
+}
+
+func TestMonitorDurationLimits(t *testing.T) {
+	const maxSeconds = 9_223_372_036
+	if got, err := DurationFromSeconds(maxSeconds); err != nil || got != maxSeconds*time.Second {
+		t.Fatalf("DurationFromSeconds(%d) = %v, %v", maxSeconds, got, err)
+	}
+
+	cfg := disabledConfig()
+	cfg.SSHMonitor.Mode = "blocker"
+	cfg.SSHMonitor.Engine = "journal"
+	cfg.SSHMonitor.WindowSeconds = maxSeconds
+	cfg.SSHMonitor.BanSeconds = maxSeconds
+	network := &cfg.EbpfMonitors.NetworkAntirecon
+	network.Mode = "blocker"
+	network.WindowSeconds = maxSeconds
+	network.BanSeconds = maxSeconds
+	if problems := cfg.Validate(); len(problems) != 0 {
+		t.Fatalf("Validate() rejected maximum durations: %v", problems)
+	}
+
+	cfg.SSHMonitor.WindowSeconds++
+	cfg.SSHMonitor.BanSeconds++
+	network.WindowSeconds++
+	network.BanSeconds++
+	problems := cfg.Validate()
+	if len(problems) != 4 {
+		t.Fatalf("Validate() reported %d problems, want 4: %v", len(problems), problems)
+	}
+	for _, err := range problems {
+		if !errors.Is(err, ErrInvalidValue) {
+			t.Errorf("Validate() error = %v, want ErrInvalidValue", err)
+		}
 	}
 }
 
@@ -387,6 +442,62 @@ func TestLoadConfigErrors(t *testing.T) {
 			t.Fatalf("error = %v, want ErrMarshalConfig", err)
 		}
 	})
+}
+
+func TestSaveConfigReplacesExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte("old"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, statErr := original.Stat()
+	if err := errors.Join(statErr, original.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if err := New().SaveConfig(path); err != nil {
+		t.Fatal(err)
+	}
+	current, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.SameFile(old, current) {
+		t.Fatal("SaveConfig() reused the original file")
+	}
+	if runtime.GOOS != "windows" && current.Mode().Perm() != 0600 {
+		t.Errorf("config mode = %04o, want 0600", current.Mode().Perm())
+	}
+	if err := New().LoadConfigReadOnly(path); err != nil {
+		t.Fatalf("replacement config cannot be loaded: %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("config directory contains %d files, want 1", len(entries))
+	}
+}
+
+func TestLoadConfigRejectsSymlinkOutsideDirectory(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "config.yaml")
+	if err := New().SaveConfig(outside); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.Symlink(outside, path); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlinks are unavailable: %v", err)
+		}
+		t.Fatal(err)
+	}
+	if err := New().LoadConfigReadOnly(path); !errors.Is(err, ErrStatConfig) {
+		t.Fatalf("LoadConfigReadOnly() error = %v, want ErrStatConfig", err)
+	}
 }
 
 func TestSaveConfigErrors(t *testing.T) {

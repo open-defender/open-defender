@@ -14,8 +14,21 @@ import (
 const serviceName = "open-defender"
 
 var (
-	runCommand = func(name string, args ...string) ([]byte, error) {
-		return exec.Command(name, args...).CombinedOutput()
+	runSystemctl = func(action string) ([]byte, error) {
+		switch action {
+		case "start":
+			return exec.Command("systemctl", "start", serviceName).CombinedOutput()
+		case "stop":
+			return exec.Command("systemctl", "stop", serviceName).CombinedOutput()
+		case "restart":
+			return exec.Command("systemctl", "restart", serviceName).CombinedOutput()
+		case "enable":
+			return exec.Command("systemctl", "enable", serviceName).CombinedOutput()
+		case "daemon-reload":
+			return exec.Command("systemctl", "daemon-reload").CombinedOutput()
+		default:
+			return nil, fmt.Errorf("unsupported systemctl action %q", action)
+		}
 	}
 	osExecutable   = os.Executable
 	evalSymlinks   = filepath.EvalSymlinks
@@ -68,7 +81,7 @@ func (i *installer) BinaryPath() string {
 }
 
 func (i *installer) Start() error {
-	if output, err := runCommand("systemctl", "start", serviceName); err != nil {
+	if output, err := runSystemctl("start"); err != nil {
 		return fmt.Errorf("installer.Start() -> %w: %v: %s", ErrStartService, err, output)
 	}
 
@@ -76,7 +89,7 @@ func (i *installer) Start() error {
 }
 
 func (i *installer) Stop() error {
-	if output, err := runCommand("systemctl", "stop", serviceName); err != nil {
+	if output, err := runSystemctl("stop"); err != nil {
 		return fmt.Errorf("installer.Stop() -> %w: %v: %s", ErrStopService, err, output)
 	}
 
@@ -84,7 +97,7 @@ func (i *installer) Stop() error {
 }
 
 func (i *installer) Restart() error {
-	if output, err := runCommand("systemctl", "restart", serviceName); err != nil {
+	if output, err := runSystemctl("restart"); err != nil {
 		return fmt.Errorf("installer.Restart() -> %w: %v: %s", ErrRestartService, err, output)
 	}
 
@@ -128,8 +141,13 @@ func (i *installer) installBinary() error {
 	}
 	defer source.Close()
 
-	if err := os.MkdirAll(filepath.Dir(i.binaryPath), 0755); err != nil {
+	dir := filepath.Dir(i.binaryPath)
+	info, err := os.Stat(dir)
+	if err != nil {
 		return fmt.Errorf("installer.installBinary() -> %w: %v", ErrCreateBinaryDir, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("installer.installBinary() -> %w: %q is not a directory", ErrCreateBinaryDir, dir)
 	}
 
 	if err := os.Remove(i.binaryPath); err != nil && !os.IsNotExist(err) {
@@ -150,13 +168,16 @@ func (i *installer) installBinary() error {
 }
 
 func (i *installer) installUnit() error {
-	if err := os.MkdirAll(filepath.Dir(i.unitPath), 0755); err != nil {
+	root, err := os.OpenRoot(filepath.Dir(i.unitPath))
+	if err != nil {
 		return fmt.Errorf("installer.installUnit() -> %w: %v", ErrCreateUnitDir, err)
 	}
+	defer root.Close()
 
 	unit := fmt.Sprintf(unitTemplate, i.binaryPath)
 
-	if err := os.WriteFile(i.unitPath, []byte(unit), 0644); err != nil {
+	// #nosec G306 -- The systemd unit is public metadata and contains no credentials.
+	if err := root.WriteFile(filepath.Base(i.unitPath), []byte(unit), 0644); err != nil {
 		return fmt.Errorf("installer.installUnit() -> %w: %v", ErrWriteUnit, err)
 	}
 
@@ -164,11 +185,11 @@ func (i *installer) installUnit() error {
 }
 
 func (i *installer) enableService() error {
-	if output, err := runCommand("systemctl", "daemon-reload"); err != nil {
+	if output, err := runSystemctl("daemon-reload"); err != nil {
 		return fmt.Errorf("installer.enableService() -> %w: %v: %s", ErrDaemonReload, err, output)
 	}
 
-	if output, err := runCommand("systemctl", "enable", serviceName); err != nil {
+	if output, err := runSystemctl("enable"); err != nil {
 		return fmt.Errorf("installer.enableService() -> %w: %v: %s", ErrEnableService, err, output)
 	}
 

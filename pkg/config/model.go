@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/rand"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -265,7 +267,7 @@ func (c *Config) GetLocalIps() ([]string, error) {
 func (c *Config) SaveConfig(path string) error {
 	dir := filepath.Dir(path)
 
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0750); err != nil {
 		return fmt.Errorf("config.SaveConfig() -> %w: %v", ErrCreateConfigDir, err)
 	}
 
@@ -281,10 +283,36 @@ func (c *Config) SaveConfig(path string) error {
 		return fmt.Errorf("config.SaveConfig() -> %w: %v", ErrMarshalConfig, err)
 	}
 
-	if err := os.WriteFile(path, data, 0644); err != nil {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("config.SaveConfig() -> %w: %v", ErrWriteConfig, err)
+	}
+	defer root.Close()
+
+	if err := replaceConfigFile(root, filepath.Base(path), data); err != nil {
 		return fmt.Errorf("config.SaveConfig() -> %w: %v", ErrWriteConfig, err)
 	}
 
+	return nil
+}
+
+func replaceConfigFile(root *os.Root, name string, data []byte) error {
+	tempName := ".open-defender-config-" + rand.Text()
+	file, err := root.OpenFile(tempName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+
+	_, writeErr := file.Write(data)
+	if writeErr == nil {
+		writeErr = file.Sync()
+	}
+	if writeErr = errors.Join(writeErr, file.Close()); writeErr == nil {
+		writeErr = root.Rename(tempName, name)
+	}
+	if writeErr != nil {
+		return errors.Join(writeErr, root.Remove(tempName))
+	}
 	return nil
 }
 
@@ -343,15 +371,9 @@ func (c *Config) findKey(node *yaml.Node, name string) (*yaml.Node, *yaml.Node) 
 }
 
 func (c *Config) LoadConfigReadOnly(path string) error {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return fmt.Errorf("config.LoadConfigReadOnly() -> %w: %s", ErrConfigNotFound, path)
-	} else if err != nil {
-		return fmt.Errorf("config.LoadConfigReadOnly() -> %w: %v", ErrStatConfig, err)
-	}
-
-	data, err := os.ReadFile(path)
+	data, err := readConfigFile(path)
 	if err != nil {
-		return fmt.Errorf("config.LoadConfigReadOnly() -> %w: %v", ErrReadConfig, err)
+		return fmt.Errorf("config.LoadConfigReadOnly() -> %w", err)
 	}
 
 	c.FirewallChains = nil
@@ -365,23 +387,18 @@ func (c *Config) LoadConfigReadOnly(path string) error {
 }
 
 func (c *Config) LoadConfig(path string) error {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
+	data, err := readConfigFile(path)
+	if errors.Is(err, ErrConfigNotFound) {
 		ips, err := c.GetLocalIps()
 		if err != nil {
 			return fmt.Errorf("config.LoadConfig() -> %w", err)
 		}
 		c.IPWhiteList = ips
-
-		if err := c.SaveConfig(path); err != nil {
-			return err
-		}
-	} else if err != nil {
-		return fmt.Errorf("config.LoadConfig() -> %w: %v", ErrStatConfig, err)
+		c.setFirewallChains()
+		return c.SaveConfig(path)
 	}
-
-	data, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("config.LoadConfig() -> %w: %v", ErrReadConfig, err)
+		return fmt.Errorf("config.LoadConfig() -> %w", err)
 	}
 
 	c.FirewallChains = nil
@@ -397,6 +414,35 @@ func (c *Config) LoadConfig(path string) error {
 	}
 
 	return nil
+}
+
+func readConfigFile(path string) ([]byte, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if os.IsNotExist(err) {
+		return nil, fmt.Errorf("%w: %s", ErrConfigNotFound, path)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrStatConfig, err)
+	}
+	defer root.Close()
+
+	name := filepath.Base(path)
+	info, err := root.Stat(name)
+	if os.IsNotExist(err) {
+		return nil, fmt.Errorf("%w: %s", ErrConfigNotFound, path)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrStatConfig, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%w: %q is not a regular file", ErrReadConfig, path)
+	}
+
+	data, err := root.ReadFile(name)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrReadConfig, err)
+	}
+	return data, nil
 }
 
 func (c *Config) setFirewallChains() {

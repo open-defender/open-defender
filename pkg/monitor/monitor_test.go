@@ -1,9 +1,11 @@
 package monitor
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -531,6 +533,30 @@ func TestSaveSnapshot(t *testing.T) {
 	})
 }
 
+func TestWriteSnapshotFileDoesNotOverwrite(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	const name = "snapshot.sp"
+	if err := writeSnapshotFile(root, name, nil); err != nil {
+		t.Fatal(err)
+	}
+	info, err := root.Stat(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Errorf("snapshot mode = %04o, want 0600", info.Mode().Perm())
+	}
+	if err := writeSnapshotFile(root, name, nil); !errors.Is(err, os.ErrExist) {
+		t.Errorf("second writeSnapshotFile() error = %v, want os.ErrExist", err)
+	}
+}
+
 func TestWriteSnapshotFlushError(t *testing.T) {
 	f, err := os.CreateTemp(t.TempDir(), "snap")
 	if err != nil {
@@ -599,6 +625,27 @@ func TestOpenLogFile(t *testing.T) {
 	})
 }
 
+func TestOpenRegularLogRejectsPathsOutsideDirectory(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "log")
+	if err := os.WriteFile(outside, []byte("outside"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	target, err := filepath.Rel(dir, outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "log")
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	file, err := openRegularLog(path)
+	if err == nil {
+		file.Close()
+		t.Fatal("openRegularLog opened a symlink outside the log directory")
+	}
+}
+
 func TestConnectToSyslog(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "log")
 	os.WriteFile(path, []byte(""), 0644)
@@ -630,6 +677,22 @@ func TestConnectToSyslog(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("connectToSyslog did not stop")
+	}
+}
+
+func TestAttachToJournalCancelsProcessOnScanError(t *testing.T) {
+	dir := t.TempDir()
+	script := fmt.Sprintf("#!/bin/sh\nhead -c %d /dev/zero\nexec sleep 30\n", maxLogLineSize+1)
+	if err := os.WriteFile(filepath.Join(dir, journalctlCommand), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	err := attachToJournal(ctx, "sshd", make(chan string))
+	if !errors.Is(err, ErrCantReadJournal) || !errors.Is(err, bufio.ErrTooLong) {
+		t.Fatalf("attachToJournal() error = %v, want the scanner error", err)
 	}
 }
 

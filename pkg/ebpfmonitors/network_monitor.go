@@ -8,11 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net"
+	"net/netip"
 	"open-defender/pkg/banpool"
 	"open-defender/pkg/config"
 	ebpfmonitors "open-defender/pkg/ebpfmonitors/gobpfs"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/cilium/ebpf/link"
@@ -56,6 +59,21 @@ func (nm *networkMonitor) Run() error {
 		return nil
 	}
 
+	window, err := config.DurationFromSeconds(nm.cfg.WindowSeconds)
+	if err != nil {
+		return fmt.Errorf("network_antirecon.window_seconds: %w", err)
+	}
+	window = max(time.Second, window)
+
+	whitelist, err := portsToSet(nm.cfg.WhitelistPorts)
+	if err != nil {
+		return fmt.Errorf("network_antirecon.whitelist_ports: %w", err)
+	}
+	blacklist, err := portsToSet(nm.cfg.BlacklistPorts)
+	if err != nil {
+		return fmt.Errorf("network_antirecon.blacklist_ports: %w", err)
+	}
+
 	if err := rlimit.RemoveMemlock(); err != nil {
 		log.Println("ebpfmonitors.Run() -> ", err)
 	}
@@ -90,25 +108,27 @@ func (nm *networkMonitor) Run() error {
 
 	defer func() {
 		for _, l := range xdpLinks {
-			l.Close()
+			if err := l.Close(); err != nil {
+				log.Printf("ebpfmonitors: close XDP link: %v", err)
+			}
 		}
 	}()
 	reader, err := ringbuf.NewReader(objs.Events)
 	if err != nil {
 		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantOpenRingbuf, err)
 	}
-	defer reader.Close()
-
-	stopReading := context.AfterFunc(nm.ctx, func() {
-		reader.Close()
+	closeReader := sync.OnceFunc(func() {
+		if err := reader.Close(); err != nil {
+			log.Printf("ebpfmonitors: close ring buffer reader: %v", err)
+		}
 	})
-	defer stopReading()
-
-	whitelist := portsToSet(nm.cfg.WhitelistPorts)
-	blacklist := portsToSet(nm.cfg.BlacklistPorts)
+	stopReading := context.AfterFunc(nm.ctx, closeReader)
+	defer func() {
+		stopReading()
+		closeReader()
+	}()
 
 	ipPorts := make(map[uint32]portSet)
-	window := max(time.Second, time.Duration(nm.cfg.WindowSeconds)*time.Second)
 	windowEnd := time.Now().Add(window)
 	reader.SetDeadline(windowEnd)
 
@@ -174,12 +194,15 @@ func (nm *networkMonitor) report(ip string, message string) {
 	nm.logFunction(message, isNewBan)
 }
 
-func portsToSet(ports []uint64) map[uint16]struct{} {
-	set := make(map[uint16]struct{}, len(ports))
+func portsToSet(ports []uint64) (portSet, error) {
+	set := make(portSet, len(ports))
 	for _, port := range ports {
+		if port > math.MaxUint16 {
+			return nil, fmt.Errorf("%w: %d must be between 0 and %d", config.ErrInvalidValue, port, math.MaxUint16)
+		}
 		set[uint16(port)] = struct{}{}
 	}
-	return set
+	return set, nil
 }
 
 func parseEvent(sample []byte) (NetworkEvent, bool) {
@@ -194,5 +217,7 @@ func parseEvent(sample []byte) (NetworkEvent, bool) {
 }
 
 func ipString(ip uint32) string {
-	return fmt.Sprintf("%d.%d.%d.%d", byte(ip>>24), byte(ip>>16), byte(ip>>8), byte(ip))
+	var octets [4]byte
+	binary.BigEndian.PutUint32(octets[:], ip)
+	return netip.AddrFrom4(octets).String()
 }

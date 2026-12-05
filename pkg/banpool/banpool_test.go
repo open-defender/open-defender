@@ -49,6 +49,15 @@ func TestNewBanPoolBadPath(t *testing.T) {
 }
 
 func TestBanIP(t *testing.T) {
+	t.Run("duration overflow", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		repo := mocks.NewMockRepository(ctrl)
+		fw := mocks.NewMockFirewall(ctrl)
+		if _, err := banpool.NewBanPoolForTest(repo, fw).BanIP(t.Context(), "1.2.3.4", 9_223_372_037); !errors.Is(err, config.ErrInvalidValue) {
+			t.Fatalf("BanIP() error = %v, want ErrInvalidValue", err)
+		}
+	})
+
 	t.Run("new address", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		repo := mocks.NewMockRepository(ctrl)

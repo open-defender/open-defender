@@ -61,6 +61,13 @@ fmt:
 .PHONY: check
 check: vet test
 
+.PHONY: sec-test
+sec-test:
+	@status=0; \
+	govulncheck $(PKGS) || status=$$?; \
+	gosec $(PKGS) || status=$$?; \
+	exit $$status
+
 .PHONY: clean
 clean:
 	$(GO) clean -testcache

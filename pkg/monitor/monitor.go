@@ -209,6 +209,12 @@ func (mh *monitorHub) RunBaseMonitor(name string, bm *config.BaseFields) error {
 	if bm.Mode == modeDisabled {
 		return nil
 	}
+	window, err := config.DurationFromSeconds(bm.WindowSeconds)
+	if err != nil {
+		return fmt.Errorf("%s.window_seconds: %w", name, err)
+	}
+	window = max(time.Second, window)
+
 	outputChan := make(chan string, 1000)
 	re, err := regexp.Compile(bm.Pattern)
 	if err != nil {
@@ -219,7 +225,6 @@ func (mh *monitorHub) RunBaseMonitor(name string, bm *config.BaseFields) error {
 		return err
 	}
 	ipAttempts := make(map[string]uint64)
-	window := max(time.Second, time.Duration(bm.WindowSeconds)*time.Second)
 	windowEnd := time.Now().Add(window)
 	timer := time.NewTimer(time.Until(windowEnd))
 	defer timer.Stop()

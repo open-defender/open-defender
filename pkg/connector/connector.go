@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"open-defender/pkg/config"
 	"open-defender/pkg/cryptography"
 	"open-defender/pkg/protocol"
@@ -21,7 +22,7 @@ import (
 )
 
 const (
-	agentVersion     = "v1.6.0"
+	agentVersion     = "v1.6.1"
 	keyBits          = 2048
 	dialTimeout      = 15 * time.Second
 	handshakeTimeout = 30 * time.Second
@@ -434,7 +435,9 @@ func (c *connector) closeWS() {
 	c.wsMutex.Lock()
 	defer c.wsMutex.Unlock()
 	if c.ws != nil {
-		c.ws.Close()
+		if err := c.ws.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			log.Printf("connector: close WebSocket: %v", err)
+		}
 		c.ws = nil
 	}
 }

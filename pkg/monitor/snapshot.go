@@ -1,10 +1,10 @@
 package monitor
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/user"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"text/tabwriter"
@@ -37,22 +37,33 @@ func (mh *monitorHub) saveSnapshot(dir string) error {
 		return usages[i].cpuPercent > usages[j].cpuPercent
 	})
 
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0750); err != nil {
 		return fmt.Errorf("monitor.saveSnapshot(dir: %s) -> %w: %v", dir, ErrCantCreateSnapshotDir, err)
 	}
 
-	path := filepath.Join(dir, time.Now().Format(snapshotTimeLayout)+".sp")
-
-	file, err := os.Create(path)
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return fmt.Errorf("monitor.saveSnapshot(dir: %s) -> %w: %v", dir, ErrCantWriteSnapshot, err)
 	}
-	defer file.Close()
+	defer root.Close()
 
-	if err := writeSnapshot(file, usages); err != nil {
+	name := time.Now().Format(snapshotTimeLayout) + ".sp"
+	if err := writeSnapshotFile(root, name, usages); err != nil {
 		return fmt.Errorf("monitor.saveSnapshot(dir: %s) -> %w: %v", dir, ErrCantWriteSnapshot, err)
 	}
+	return nil
+}
 
+func writeSnapshotFile(root *os.Root, name string, usages []processUsage) error {
+	file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+
+	writeErr := writeSnapshot(file, usages)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return errors.Join(err, root.Remove(name))
+	}
 	return nil
 }
 

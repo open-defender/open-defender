@@ -2,11 +2,14 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"net"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	policy "open-defender/pkg/user-command-controller-policy"
 )
@@ -18,14 +21,48 @@ const (
 	engineSyslog = "syslog"
 
 	ipGroup = "ip"
-	maxPort = 65535
+	maxPort = math.MaxUint16
+
+	maxDurationSeconds = uint64(math.MaxInt64 / int64(time.Second))
 )
+
+// DurationFromSeconds converts whole seconds to a duration without overflow.
+func DurationFromSeconds(seconds uint64) (time.Duration, error) {
+	if seconds > maxDurationSeconds {
+		return 0, fmt.Errorf("%w: %d seconds exceeds the maximum of %d", ErrInvalidValue, seconds, maxDurationSeconds)
+	}
+	return time.Duration(seconds) * time.Second, nil
+}
 
 var (
 	validModes           = []string{modeDisabled, "logger", modeBlocker}
 	validEngines         = []string{engineSyslog, "journal", "docker"}
 	validFirewallEngines = []string{"iptables", "nftables", "firewalld"}
+	firewallChainName    = regexp.MustCompile("^[A-Za-z0-9_][A-Za-z0-9_./-]*$")
+	journalUnitSelector  = regexp.MustCompile("^[A-Za-z0-9_.:@\\\\*?\\[\\]!^-]+$")
 )
+
+// ValidateFirewallChain checks that the name is a single firewall chain argument.
+func ValidateFirewallChain(name string) error {
+	if strings.TrimSpace(name) == "" {
+		return ErrEmptyValue
+	}
+	if !firewallChainName.MatchString(name) {
+		return fmt.Errorf("%w: invalid firewall chain name %q", ErrInvalidValue, name)
+	}
+	return nil
+}
+
+// ValidateJournalUnit checks a journalctl unit name or glob.
+func ValidateJournalUnit(unit string) error {
+	if strings.TrimSpace(unit) == "" {
+		return ErrEmptyValue
+	}
+	if !journalUnitSelector.MatchString(unit) {
+		return fmt.Errorf("%w: invalid journal unit selector %q", ErrInvalidValue, unit)
+	}
+	return nil
+}
 
 func (c *Config) Validate() []error {
 	var problems []error
@@ -40,8 +77,8 @@ func (c *Config) Validate() []error {
 		problems = append(problems, fmt.Errorf("firewall_chains: %w", ErrEmptyValue))
 	}
 	for _, chain := range c.FirewallChains {
-		if strings.TrimSpace(chain) == "" {
-			problems = append(problems, fmt.Errorf("firewall_chains: %w", ErrEmptyValue))
+		if err := ValidateFirewallChain(chain); err != nil {
+			problems = append(problems, fmt.Errorf("firewall_chains: %w", err))
 		}
 	}
 
@@ -85,10 +122,14 @@ func (c *Config) validateBase(name string, bm *BaseFields) []error {
 			break
 		}
 
-		if _, err := os.Stat(bm.LogPath); err != nil {
-			problems = append(problems, fmt.Errorf("%s.log_path: %w: %s", name, ErrLogFileNotReadable, bm.LogPath))
+		if err := validateLogPath(bm.LogPath); err != nil {
+			problems = append(problems, fmt.Errorf("%s.log_path: %w: %v", name, ErrLogFileNotReadable, err))
 		}
 
+	case bm.Engine == "journal":
+		if err := ValidateJournalUnit(bm.UnitName); err != nil {
+			problems = append(problems, fmt.Errorf("%s.unit_name: %w", name, err))
+		}
 	default:
 		if strings.TrimSpace(bm.UnitName) == "" {
 			problems = append(problems, fmt.Errorf("%s.unit_name: %w: the %s engine reads it", name, ErrEmptyValue, bm.Engine))
@@ -101,12 +142,40 @@ func (c *Config) validateBase(name string, bm *BaseFields) []error {
 		problems = append(problems, fmt.Errorf("%s.tries: %w: every address would be caught on its first hit", name, ErrZeroValue))
 	}
 
-	if bm.WindowSeconds == 0 {
+	return append(problems, validateMonitorDurations(name, bm.Mode, bm.WindowSeconds, bm.BanSeconds)...)
+}
+
+func validateLogPath(path string) error {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
+	info, err := root.Stat(filepath.Base(path))
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%q is not a regular file", path)
+	}
+	return nil
+}
+
+func validateMonitorDurations(name, mode string, windowSeconds, banSeconds uint64) []error {
+	var problems []error
+	if windowSeconds == 0 {
 		problems = append(problems, fmt.Errorf("%s.window_seconds: %w", name, ErrZeroValue))
+	} else if _, err := DurationFromSeconds(windowSeconds); err != nil {
+		problems = append(problems, fmt.Errorf("%s.window_seconds: %w", name, err))
 	}
 
-	if bm.Mode == modeBlocker && bm.BanSeconds == 0 {
-		problems = append(problems, fmt.Errorf("%s.ban_seconds: %w: a ban of the blocker mode would be lifted at once", name, ErrZeroValue))
+	if mode == modeBlocker {
+		if banSeconds == 0 {
+			problems = append(problems, fmt.Errorf("%s.ban_seconds: %w: a ban of the blocker mode would be lifted at once", name, ErrZeroValue))
+		} else if _, err := DurationFromSeconds(banSeconds); err != nil {
+			problems = append(problems, fmt.Errorf("%s.ban_seconds: %w", name, err))
+		}
 	}
 
 	return problems
@@ -178,15 +247,7 @@ func (c *Config) validateNetworkAntirecon(name string, nm *EbpfNetworkAntireconC
 		return nil
 	}
 
-	var problems []error
-
-	if nm.WindowSeconds == 0 {
-		problems = append(problems, fmt.Errorf("%s.window_seconds: %w", name, ErrZeroValue))
-	}
-
-	if nm.Mode == modeBlocker && nm.BanSeconds == 0 {
-		problems = append(problems, fmt.Errorf("%s.ban_seconds: %w: a ban of the blocker mode would be lifted at once", name, ErrZeroValue))
-	}
+	problems := validateMonitorDurations(name, nm.Mode, nm.WindowSeconds, nm.BanSeconds)
 
 	for _, ports := range []struct {
 		name  string
