@@ -1,6 +1,7 @@
 # Open Defender
 
 ![coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/fridalif/7fa26c09b8c489d79bbbaf8d53726345/raw/open-defender-coverage.json)
+[![GitHub Stars](https://img.shields.io/github/stars/open-defender/open-defender?color=yellow&logo=github)](https://github.com/open-defender/open-defender/stargazers)
 [![Release](https://img.shields.io/github/v/release/open-defender/open-defender)](https://github.com/open-defender/open-defender/releases/latest)
 [![License](https://img.shields.io/github/license/open-defender/open-defender)](https://github.com/open-defender/open-defender/blob/main/LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/open-defender/open-defender/total)](https://github.com/open-defender/open-defender/releases)
@@ -9,6 +10,8 @@
 ![eBPF](https://img.shields.io/badge/runtime-eBPF-orange)
 ![EDR](https://img.shields.io/badge/security-EDR-blue)
 ![Standalone](https://img.shields.io/badge/deployment-standalone-brightgreen)
+![RAM](https://img.shields.io/badge/RAM-~50%20MiB-brightgreen)
+![CPU](https://img.shields.io/badge/CPU-~0.1%25%20avg-brightgreen)
 
 ![open-defender.jpg](./open-defender.webp)
 
@@ -24,6 +27,16 @@ The agent can send events from multiple servers to [Light Defender Dashboard](ht
 - **Database Protection** - brute-force protection.
 - **Resource Monitoring** - identification of resource-intensive processes during system overload.
 - **eBPF Runtime Security** - network reconnaissance detection, command execution monitoring and user-specific command blocking.
+
+## Resource Efficiency
+
+Resource usage after 30 days of continuous operation with all monitors enabled:
+
+- Memory usage: 49.5 MiB
+- Peak memory usage: 84 MiB
+- Average CPU usage: approximately 0.1% of a single CPU core
+
+Measurements include the agent and its child processes. Actual resource usage depends on configuration and workload.
 
 ## Roadmap
 

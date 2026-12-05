@@ -1,6 +1,7 @@
 # Open Defender
 
 ![coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/fridalif/7fa26c09b8c489d79bbbaf8d53726345/raw/open-defender-coverage.json)
+[![GitHub Stars](https://img.shields.io/github/stars/open-defender/open-defender?color=yellow&logo=github)](https://github.com/open-defender/open-defender/stargazers)
 [![Release](https://img.shields.io/github/v/release/open-defender/open-defender)](https://github.com/open-defender/open-defender/releases/latest)
 [![License](https://img.shields.io/github/license/open-defender/open-defender)](https://github.com/open-defender/open-defender/blob/main/LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/open-defender/open-defender/total)](https://github.com/open-defender/open-defender/releases)
@@ -9,6 +10,8 @@
 ![eBPF](https://img.shields.io/badge/runtime-eBPF-orange)
 ![EDR](https://img.shields.io/badge/security-EDR-blue)
 ![Standalone](https://img.shields.io/badge/deployment-standalone-brightgreen)
+![RAM](https://img.shields.io/badge/RAM-~50%20MiB-brightgreen)
+![CPU](https://img.shields.io/badge/CPU-~0.1%25%20avg-brightgreen)
 
 ![open-defender.jpg](./open-defender.webp)
 
@@ -24,6 +27,16 @@ Open Defender - бесплатный автономный агент с откр
 - **Защита базы данных** - защита от перебора паролей.
 - **Мониторинг ресурсов** - выявление процессов, потребляющих больше всего ресурсов при перегрузке системы.
 - **Защита с помощью eBPF** - обнаружение сетевой разведки, отслеживание запуска команд и блокировка их запуска для выбранных пользователей.
+
+## Потребление ресурсов
+
+Потребление ресурсов после 30 дней непрерывной работы со всеми включёнными мониторами:
+
+- Использование памяти: 49,5 МиБ
+- Пиковое использование памяти: 84 МиБ
+- Средняя загрузка процессора: около 0,1% одного ядра
+
+Измерения учитывают агент и его дочерние процессы. Фактическое потребление ресурсов зависит от конфигурации и нагрузки.
 
 ## Планы развития
 

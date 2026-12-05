@@ -1,6 +1,7 @@
 # Open Defender
 
 ![coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/fridalif/7fa26c09b8c489d79bbbaf8d53726345/raw/open-defender-coverage.json)
+[![GitHub Stars](https://img.shields.io/github/stars/open-defender/open-defender?color=yellow&logo=github)](https://github.com/open-defender/open-defender/stargazers)
 [![Release](https://img.shields.io/github/v/release/open-defender/open-defender)](https://github.com/open-defender/open-defender/releases/latest)
 [![License](https://img.shields.io/github/license/open-defender/open-defender)](https://github.com/open-defender/open-defender/blob/main/LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/open-defender/open-defender/total)](https://github.com/open-defender/open-defender/releases)
@@ -9,6 +10,8 @@
 ![eBPF](https://img.shields.io/badge/runtime-eBPF-orange)
 ![EDR](https://img.shields.io/badge/security-EDR-blue)
 ![Standalone](https://img.shields.io/badge/deployment-standalone-brightgreen)
+![RAM](https://img.shields.io/badge/RAM-~50%20MiB-brightgreen)
+![CPU](https://img.shields.io/badge/CPU-~0.1%25%20avg-brightgreen)
 
 ![open-defender.jpg](./open-defender.webp)
 
@@ -24,6 +27,16 @@ Open Defender 是一款面向 Linux 服务器的免费开源安全代理，可�
 - **数据库防护** - 防范暴力破解攻击。
 - **资源监控** - 在系统过载时识别资源占用较高的进程。
 - **基于 eBPF 的运行时防护** - 检测网络侦察、监控命令执行，并可阻止指定用户执行命令。
+
+## 资源使用效率
+
+启用所有监控模块并连续运行 30 天后的资源使用情况：
+
+- 内存占用：49.5 MiB
+- 峰值内存占用：84 MiB
+- 平均 CPU 占用：约为单个 CPU 核心的 0.1%
+
+测量涵盖代理及其子进程。实际资源用量取决于配置和工作负载。
 
 ## 开发计划
 
