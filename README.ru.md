@@ -12,6 +12,7 @@
 ![Standalone](https://img.shields.io/badge/deployment-standalone-brightgreen)
 ![RAM](https://img.shields.io/badge/RAM-~50%20MiB-brightgreen)
 ![CPU](https://img.shields.io/badge/CPU-~0.1%25%20avg-brightgreen)
+[![Govulncheck](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml)
 
 ![open-defender.jpg](./open-defender.webp)
 
