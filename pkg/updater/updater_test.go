@@ -267,12 +267,18 @@ func TestDownload(t *testing.T) {
 
 	t.Run("copy error", func(t *testing.T) {
 		original := copyFile
-		copyFile = func(io.Writer, io.Reader) (int64, error) { return 0, errors.New("boom") }
+		copyErr := errors.New("copy failed")
+		copyFile = func(io.Writer, io.Reader) (int64, error) { return 0, copyErr }
 		t.Cleanup(func() { copyFile = original })
 		server := serve(t, 200, "x")
-		u := newUpdater("", binaryPathMock(t, filepath.Join(t.TempDir(), "open-defender")))
-		if _, err := u.download(server.URL); !errors.Is(err, ErrWriteBinary) {
-			t.Fatalf("error = %v, want ErrWriteBinary", err)
+		dir := t.TempDir()
+		u := newUpdater("", binaryPathMock(t, filepath.Join(dir, "open-defender")))
+		if _, err := u.download(server.URL); !errors.Is(err, ErrWriteBinary) || !errors.Is(err, copyErr) {
+			t.Fatalf("error = %v, want ErrWriteBinary and the copy error", err)
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil || len(entries) != 0 {
+			t.Fatalf("temporary files after a failed download: %v, read error: %v", entries, err)
 		}
 	})
 

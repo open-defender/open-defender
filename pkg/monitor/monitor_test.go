@@ -1,9 +1,11 @@
 package monitor
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -675,6 +677,22 @@ func TestConnectToSyslog(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("connectToSyslog did not stop")
+	}
+}
+
+func TestAttachToJournalCancelsProcessOnScanError(t *testing.T) {
+	dir := t.TempDir()
+	script := fmt.Sprintf("#!/bin/sh\nhead -c %d /dev/zero\nexec sleep 30\n", maxLogLineSize+1)
+	if err := os.WriteFile(filepath.Join(dir, journalctlCommand), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	err := attachToJournal(ctx, "sshd", make(chan string))
+	if !errors.Is(err, ErrCantReadJournal) || !errors.Is(err, bufio.ErrTooLong) {
+		t.Fatalf("attachToJournal() error = %v, want the scanner error", err)
 	}
 }
 

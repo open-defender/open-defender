@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -117,9 +118,11 @@ func attachToJournal(ctx context.Context, unitName string, logsChan chan<- strin
 	if err := config.ValidateJournalUnit(unitName); err != nil {
 		return fmt.Errorf("%w: %w", ErrCantConnectToJournal, err)
 	}
+	commandCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
 	// #nosec G204 -- The executable is fixed and the validated selector stays in one --unit argument.
-	command := exec.CommandContext(ctx, journalctlCommand,
+	command := exec.CommandContext(commandCtx, journalctlCommand,
 		"--unit="+unitName, "--follow", "--lines", "0", "--output", "cat")
 
 	stdout, err := command.StdoutPipe()
@@ -137,25 +140,26 @@ func attachToJournal(ctx context.Context, unitName string, logsChan chan<- strin
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 0, bufio.MaxScanTokenSize), maxLogLineSize)
 
+readLogs:
 	for scanner.Scan() {
 		select {
 		case <-ctx.Done():
-			return nil
+			break readLogs
 		case logsChan <- scanner.Text():
 		}
 	}
 
-	if err := scanner.Err(); err != nil {
-		command.Wait()
-		return fmt.Errorf("%w: %v", ErrCantReadJournal, err)
+	scanErr := scanner.Err()
+	if scanErr != nil || ctx.Err() != nil {
+		cancel()
 	}
 
-	if err := command.Wait(); err != nil {
-		if ctx.Err() != nil {
-			return nil
-		}
-
-		return fmt.Errorf("%w: %v: %s", ErrCantReadJournal, err, strings.TrimSpace(stderr.String()))
+	waitErr := command.Wait()
+	if ctx.Err() != nil {
+		return nil
+	}
+	if err := errors.Join(scanErr, waitErr); err != nil {
+		return fmt.Errorf("%w: %w: %s", ErrCantReadJournal, err, strings.TrimSpace(stderr.String()))
 	}
 
 	return fmt.Errorf("%w: journalctl exited", ErrCantReadJournal)
@@ -172,9 +176,15 @@ func attachToSyslog(ctx context.Context, path string, logsChan chan<- string) er
 	if err != nil {
 		return err
 	}
-	defer func() {
-		file.Close()
-	}()
+	closeLog := func() {
+		if file != nil {
+			if err := file.Close(); err != nil {
+				log.Printf("monitor: close log file %q: %v", path, err)
+			}
+			file = nil
+		}
+	}
+	defer closeLog()
 
 	if _, err := file.Seek(0, io.SeekEnd); err != nil {
 		return fmt.Errorf("%w: %v", ErrCantReadLogFile, err)
@@ -216,14 +226,13 @@ func attachToSyslog(ctx context.Context, path string, logsChan chan<- string) er
 			}
 			if event.Has(fsnotify.Rename) || event.Has(fsnotify.Remove) {
 				readNewLines()
-				file.Close()
+				closeLog()
 
-				newFile, err := openLogFile(ctx, path)
+				file, err = openLogFile(ctx, path)
 				if err != nil {
 					return err
 				}
 
-				file = newFile
 				reader = bufio.NewReader(file)
 
 				if err := watcher.Add(path); err != nil {

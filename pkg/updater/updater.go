@@ -4,6 +4,7 @@ package updater
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -79,7 +80,11 @@ func (u *updater) Update() error {
 	if err != nil {
 		return fmt.Errorf("updater.Update() -> %w", err)
 	}
-	defer os.Remove(downloaded)
+	defer func() {
+		if err := removeUpdateFile(downloaded); err != nil {
+			log.Printf("updater: remove downloaded file: %v", err)
+		}
+	}()
 
 	if err := u.swapBinary(downloaded); err != nil {
 		return fmt.Errorf("updater.Update() -> %w", err)
@@ -141,7 +146,9 @@ func (u *updater) swapBinary(downloaded string) error {
 	}
 
 	if restore {
-		os.Remove(backup)
+		if err := removeUpdateFile(backup); err != nil {
+			log.Printf("updater: remove previous binary: %v", err)
+		}
 	}
 
 	return nil
@@ -168,19 +175,24 @@ func (u *updater) download(url string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("updater.download() -> %w: %v", ErrWriteBinary, err)
 	}
-	defer file.Close()
-
-	if _, err := copyFile(file, response.Body); err != nil {
-		os.Remove(file.Name())
-		return "", fmt.Errorf("updater.download() -> %w: %v", ErrWriteBinary, err)
+	_, copyErr := copyFile(file, response.Body)
+	if err := errors.Join(copyErr, file.Close()); err != nil {
+		return "", fmt.Errorf("updater.download() -> %w: %w", ErrWriteBinary, errors.Join(err, removeUpdateFile(file.Name())))
 	}
 
 	if err := chmodFile(file.Name(), 0755); err != nil {
-		os.Remove(file.Name())
-		return "", fmt.Errorf("updater.download() -> %w: %v", ErrWriteBinary, err)
+		return "", fmt.Errorf("updater.download() -> %w: %w", ErrWriteBinary, errors.Join(err, removeUpdateFile(file.Name())))
 	}
 
 	return file.Name(), nil
+}
+
+func removeUpdateFile(path string) error {
+	err := os.Remove(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 func (u *updater) resolveVersion() (string, error) {

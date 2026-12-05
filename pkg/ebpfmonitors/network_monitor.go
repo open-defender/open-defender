@@ -15,6 +15,7 @@ import (
 	"open-defender/pkg/config"
 	ebpfmonitors "open-defender/pkg/ebpfmonitors/gobpfs"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/cilium/ebpf/link"
@@ -107,19 +108,25 @@ func (nm *networkMonitor) Run() error {
 
 	defer func() {
 		for _, l := range xdpLinks {
-			l.Close()
+			if err := l.Close(); err != nil {
+				log.Printf("ebpfmonitors: close XDP link: %v", err)
+			}
 		}
 	}()
 	reader, err := ringbuf.NewReader(objs.Events)
 	if err != nil {
 		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantOpenRingbuf, err)
 	}
-	defer reader.Close()
-
-	stopReading := context.AfterFunc(nm.ctx, func() {
-		reader.Close()
+	closeReader := sync.OnceFunc(func() {
+		if err := reader.Close(); err != nil {
+			log.Printf("ebpfmonitors: close ring buffer reader: %v", err)
+		}
 	})
-	defer stopReading()
+	stopReading := context.AfterFunc(nm.ctx, closeReader)
+	defer func() {
+		stopReading()
+		closeReader()
+	}()
 
 	ipPorts := make(map[uint32]portSet)
 	windowEnd := time.Now().Add(window)

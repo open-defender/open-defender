@@ -92,8 +92,7 @@ func NewRepository(databasePath string) (Repository, error) {
 	}
 
 	if _, err := db.Exec(createTableQuery); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("banpool.NewRepository(databasePath: %s) -> %w: %v", databasePath, ErrCantCreateTable, err)
+		return nil, fmt.Errorf("banpool.NewRepository(databasePath: %s) -> %w: %w", databasePath, ErrCantCreateTable, errors.Join(err, db.Close()))
 	}
 
 	return &repository{db: &sqlDB{db}}, nil
