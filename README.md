@@ -214,8 +214,11 @@ make cover         # run tests and print a per-function coverage report
 make cover-html    # same, then open the coverage report in a browser
 make vet           # run go vet
 make check         # go vet + tests
+make sec-test      # run govulncheck and gosec
 make clean         # remove build artifacts and drop the test cache
 ```
+
+For `make sec-test`, install `govulncheck` and `gosec` and make sure both are on your `PATH`.
 
 ## Linux security tool comparison
 
@@ -233,8 +236,6 @@ make clean         # remove build artifacts and drop the test cache
 | CPU and memory usage monitoring | ✓ | × | × | × | ~ |
 | Centralized dashboard | ~ | ~ | ~ | ~ | ✓ |
 | Community-sourced malicious IP blocklist | × | × | ✓ | × | × |
-| Web application firewall (WAF) integration | × | × | ✓ | × | × |
-| General-purpose detection rule language | × | × | ✓ | ✓ | ✓ |
 | File integrity monitoring (FIM) | × | × | × | × | ✓ |
 | Core features run without a management server | ✓ | ✓ | ✓ | ✓ | × |
 | Detection and prevention in one agent | ✓ | ✓ | ~ | ~ | × |
@@ -245,3 +246,9 @@ Open Defender exports events to the optional Light Defender Dashboard. CrowdSec 
 Open Defender and Fail2Ban each run as a single service on the host. The comparison covers deployment architecture and supported features. Performance benchmarks are outside its scope, and tools that support the same feature may cover different use cases.
 
 **Project documentation** · [Open Defender](https://light-defender.ru/open-defender/) · [Fail2Ban](https://github.com/fail2ban/fail2ban) · [CrowdSec](https://docs.crowdsec.net/) · [Falco](https://falco.org/docs/) · [Wazuh](https://documentation.wazuh.com/)
+
+## License
+
+Copyright (c) 2026 Fridalif
+
+Open Defender is licensed under the [GNU General Public License v3.0 only](LICENSE) (`GPL-3.0-only`).

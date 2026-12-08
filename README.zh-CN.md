@@ -196,8 +196,11 @@ make cover         # 运行测试并输出按函数统计的覆盖率报告
 make cover-html    # 同上，然后在浏览器中打开覆盖率报告
 make vet           # 运行 go vet
 make check         # go vet + 测试
+make sec-test      # 运行 govulncheck 和 gosec
 make clean         # 删除构建产物并清除测试缓存
 ```
+
+运行 `make sec-test` 前，请安装 `govulncheck` 和 `gosec`，并确保两者都在 `PATH` 中。
 
 ## Linux 安全工具对比
 
@@ -215,8 +218,6 @@ make clean         # 删除构建产物并清除测试缓存
 | CPU 和内存使用率监控 | ✓ | × | × | × | ~ |
 | 集中式管理面板 | ~ | ~ | ~ | ~ | ✓ |
 | 基于社区情报的恶意 IP 封禁列表 | × | × | ✓ | × | × |
-| Web 应用防火墙（WAF）集成 | × | × | ✓ | × | × |
-| 通用检测规则语言 | × | × | ✓ | ✓ | ✓ |
 | 文件完整性监控（FIM） | × | × | × | × | ✓ |
 | 核心功能可在没有管理服务器的情况下运行 | ✓ | ✓ | ✓ | ✓ | × |
 | 单个代理即可检测并阻断威胁 | ✓ | ✓ | ~ | ~ | × |
@@ -227,3 +228,9 @@ Open Defender 将事件导出到独立的 Light Defender Dashboard。CrowdSec �
 Open Defender 和 Fail2Ban 在主机上各以单个服务运行。上表比较的是部署架构和功能，未纳入性能测试数据。同一项功能在不同工具中的覆盖范围可能有所不同。
 
 **项目文档** · [Open Defender](https://light-defender.ru/open-defender/) · [Fail2Ban](https://github.com/fail2ban/fail2ban) · [CrowdSec](https://docs.crowdsec.net/) · [Falco](https://falco.org/docs/) · [Wazuh](https://documentation.wazuh.com/)
+
+## 许可证
+
+Copyright (c) 2026 Fridalif
+
+Open Defender 采用 [GNU 通用公共许可证第 3 版](LICENSE)（`GPL-3.0-only`）。
