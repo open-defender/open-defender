@@ -16,10 +16,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/client"
-	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/fsnotify/fsnotify"
+	"github.com/moby/moby/api/pkg/stdcopy"
+	"github.com/moby/moby/client"
 )
 
 var startSource = func(ctx context.Context, bm *config.BaseFields, logsChan chan<- string) error {
@@ -75,13 +74,13 @@ func runSource(ctx context.Context, name string, logsChan chan<- string, attach 
 }
 
 func attachToDocker(ctx context.Context, containerName string, logsChan chan<- string) error {
-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+	cli, err := client.New(client.FromEnv)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrCantConnectToDocker, err)
 	}
 	defer cli.Close()
 
-	reader, err := cli.ContainerLogs(ctx, containerName, container.LogsOptions{
+	reader, err := cli.ContainerLogs(ctx, containerName, client.ContainerLogsOptions{
 		ShowStdout: true,
 		ShowStderr: true,
 		Follow:     true,

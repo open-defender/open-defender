@@ -12,9 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/image"
-	"github.com/docker/docker/client"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
 )
 
 func drain(ch <-chan string) {
@@ -117,7 +116,7 @@ func TestConnectToJournalIntegration(t *testing.T) {
 }
 
 func TestConnectToDockerIntegration(t *testing.T) {
-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+	cli, err := client.New(client.FromEnv)
 	if err != nil {
 		t.Skipf("no docker client: %v", err)
 	}
@@ -125,30 +124,33 @@ func TestConnectToDockerIntegration(t *testing.T) {
 
 	pingCtx, pingCancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer pingCancel()
-	if _, err := cli.Ping(pingCtx); err != nil {
+	if _, err := cli.Ping(pingCtx, client.PingOptions{}); err != nil {
 		t.Skipf("docker daemon not reachable: %v", err)
 	}
 
 	const imageRef = "busybox:latest"
 	bg := context.Background()
 
-	if reader, err := cli.ImagePull(bg, "docker.io/library/"+imageRef, image.PullOptions{}); err == nil {
+	if reader, err := cli.ImagePull(bg, "docker.io/library/"+imageRef, client.ImagePullOptions{}); err == nil {
 		io.Copy(io.Discard, reader)
 		reader.Close()
 	}
 
 	name := fmt.Sprintf("opendefender-inttest-%d", os.Getpid())
 
-	created, err := cli.ContainerCreate(bg, &container.Config{
-		Image: imageRef,
-		Cmd:   []string{"sh", "-c", "while true; do echo docker-integration-line; sleep 1; done"},
-	}, nil, nil, nil, name)
+	created, err := cli.ContainerCreate(bg, client.ContainerCreateOptions{
+		Name: name,
+		Config: &container.Config{
+			Image: imageRef,
+			Cmd:   []string{"sh", "-c", "while true; do echo docker-integration-line; sleep 1; done"},
+		},
+	})
 	if err != nil {
 		t.Skipf("cannot create container (image likely unavailable offline): %v", err)
 	}
-	defer cli.ContainerRemove(bg, created.ID, container.RemoveOptions{Force: true})
+	defer cli.ContainerRemove(bg, created.ID, client.ContainerRemoveOptions{Force: true})
 
-	if err := cli.ContainerStart(bg, created.ID, container.StartOptions{}); err != nil {
+	if _, err := cli.ContainerStart(bg, created.ID, client.ContainerStartOptions{}); err != nil {
 		t.Fatalf("ContainerStart: %v", err)
 	}
 
