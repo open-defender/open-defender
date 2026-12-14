@@ -19,7 +19,7 @@
 
 Open Defender - бесплатный автономный агент с открытым исходным кодом для защиты Linux-серверов. Он обнаруживает угрозы и реагирует на них (EDR), отслеживает активность в системе с помощью eBPF и защищает от перебора паролей.
 
-Агент может отправлять события с нескольких серверов в [панель Light Defender Dashboard](https://dashboard.light-defender.ru/?lang=ru) по WebSocket со сквозным шифрованием. Экспорт настраивается в разделе `exporter` файла `config.yaml`. Если панель недоступна, агент продолжает обнаруживать угрозы и блокировать IP-адреса на сервере. Подробнее см. [протокол экспорта](./CLIENT.ru.md) и [страницу Open Defender](https://light-defender.ru/open-defender).
+Агент может отправлять события с нескольких серверов в [панель Light Defender Dashboard](https://light-defender.ru/light-defender-dashboard) по WebSocket со сквозным шифрованием. Экспорт настраивается в разделе `exporter` файла `config.yaml`. Если панель недоступна, агент продолжает обнаруживать угрозы и блокировать IP-адреса на сервере. Подробнее см. [протокол экспорта](./CLIENT.ru.md) и [страницу Open Defender](https://light-defender.ru/open-defender).
 
 ## Возможности
 
@@ -68,7 +68,7 @@ case "$ARCH" in
   *) echo "Неизвестная архитектура: $ARCH"; exit 1 ;;
 esac
 sudo curl -L -o /usr/bin/open-defender \
-  https://github.com/fridalif/open-defender/releases/latest/download/open-defender_$ARCH
+  https://github.com/open-defender/open-defender/releases/latest/download/open-defender_$ARCH
 sudo chmod +x /usr/bin/open-defender
 ```
 
@@ -133,7 +133,7 @@ sudo open-defender -u
 
 Последняя версия берётся из [version.txt](./version.txt) репозитория, а архитектура - из запущенного бинарного файла (`amd64`, `386`, `arm64`, `arm32`); оба значения предлагаются как варианты: пустая строка подтверждает предложение, введённое значение его заменяет. Если определить любое из них не удаётся, программа запросит его явно.
 
-Затем релиз загружается из `https://github.com/fridalif/open-defender/releases/download/<version>/open-defender_<arch>`, служба останавливается, бинарный файл `/usr/bin/open-defender` заменяется, а затем служба снова запускается. Загрузка происходит до остановки службы; предыдущий бинарный файл сохраняется отдельно и восстанавливается, если новый не запустится.
+Затем релиз загружается из `https://github.com/open-defender/open-defender/releases/download/<version>/open-defender_<arch>`, служба останавливается, бинарный файл `/usr/bin/open-defender` заменяется, а затем служба снова запускается. Загрузка происходит до остановки службы; предыдущий бинарный файл сохраняется отдельно и восстанавливается, если новый не запустится.
 
 ### Перезапуск (`-r`)
 

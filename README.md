@@ -19,7 +19,7 @@
 
 Open Defender is a free, open-source, standalone security agent for Linux servers, combining endpoint detection and response (EDR), eBPF runtime monitoring, and brute-force prevention.
 
-The agent can send events from multiple servers to [Light Defender Dashboard](https://dashboard.light-defender.ru/?lang=en) over an end-to-end encrypted WebSocket connection. Set up event export in the `exporter` section of `config.yaml`. The agent continues detecting threats and blocking IPs locally if the dashboard is unavailable. See the [export protocol](./CLIENT.md) and the [Open Defender product page](https://light-defender.ru/open-defender).
+The agent can send events from multiple servers to [Light Defender Dashboard](https://light-defender.ru/en/light-defender-dashboard) over an end-to-end encrypted WebSocket connection. Set up event export in the `exporter` section of `config.yaml`. The agent continues detecting threats and blocking IPs locally if the dashboard is unavailable. See the [export protocol](./CLIENT.md) and the [Open Defender product page](https://light-defender.ru/open-defender).
 
 ## Features
 
@@ -68,7 +68,7 @@ case "$ARCH" in
   *) echo "Unknown architecture: $ARCH"; exit 1 ;;
 esac
 sudo curl -L -o /usr/bin/open-defender \
-  https://github.com/fridalif/open-defender/releases/latest/download/open-defender_$ARCH
+  https://github.com/open-defender/open-defender/releases/latest/download/open-defender_$ARCH
 sudo chmod +x /usr/bin/open-defender
 ```
 
@@ -147,7 +147,7 @@ suggestion that an empty line accepts and anything typed overrides. Should eithe
 worked out, it is asked for outright.
 
 The release is then fetched from
-`https://github.com/fridalif/open-defender/releases/download/<version>/open-defender_<arch>`,
+`https://github.com/open-defender/open-defender/releases/download/<version>/open-defender_<arch>`,
 the service is stopped, the binary at `/usr/bin/open-defender` is swapped and the service is started
 back. The download happens before the service is stopped, and the previous binary is kept aside and
 put back should the new one fail to start.

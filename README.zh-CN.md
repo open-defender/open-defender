@@ -19,7 +19,7 @@
 
 Open Defender 是一款面向 Linux 服务器的免费开源安全代理，可独立运行，集成了端点检测与响应（EDR）、基于 eBPF 的运行时监控和暴力破解防护。
 
-代理可通过端到端加密的 WebSocket 连接，将多台服务器的事件发送到 [Light Defender Dashboard](https://dashboard.light-defender.ru/?lang=zn) 集中查看。可在 `config.yaml` 的 `exporter` 配置段中设置事件导出。即使面板无法访问，代理仍会在本地检测威胁并封禁 IP 地址。详情请参阅[事件导出协议](./CLIENT.zh-CN.md)和 [Open Defender 产品页面](https://light-defender.ru/open-defender)。
+代理可通过端到端加密的 WebSocket 连接，将多台服务器的事件发送到 [Light Defender Dashboard](https://https://light-defender.ru/zn/light-defender-dashboard) 集中查看。可在 `config.yaml` 的 `exporter` 配置段中设置事件导出。即使面板无法访问，代理仍会在本地检测威胁并封禁 IP 地址。详情请参阅[事件导出协议](./CLIENT.zh-CN.md)和 [Open Defender 产品页面](https://light-defender.ru/open-defender)。
 
 ## 功能
 
@@ -68,7 +68,7 @@ case "$ARCH" in
   *) echo "未知架构：$ARCH"; exit 1 ;;
 esac
 sudo curl -L -o /usr/bin/open-defender \
-  https://github.com/fridalif/open-defender/releases/latest/download/open-defender_$ARCH
+  https://github.com/open-defender/open-defender/releases/latest/download/open-defender_$ARCH
 sudo chmod +x /usr/bin/open-defender
 ```
 
@@ -133,7 +133,7 @@ sudo open-defender -u
 
 最新版本取自仓库中的 [version.txt](./version.txt)，架构则从正在运行的二进制文件获取（`amd64`、`386`、`arm64`、`arm32`）；两者均作为建议值提供：按空行接受建议，输入任何内容则覆盖建议。如果任一值无法确定，程序会直接询问。
 
-随后将从 `https://github.com/fridalif/open-defender/releases/download/<version>/open-defender_<arch>` 获取发行版，停止服务，替换 `/usr/bin/open-defender` 的二进制文件，再重新启动服务。下载发生在停止服务之前；先前的二进制文件会被保留，若新版本无法启动则会恢复。
+随后将从 `https://github.com/open-defender/open-defender/releases/download/<version>/open-defender_<arch>` 获取发行版，停止服务，替换 `/usr/bin/open-defender` 的二进制文件，再重新启动服务。下载发生在停止服务之前；先前的二进制文件会被保留，若新版本无法启动则会恢复。
 
 ### 重启 (`-r`)
 

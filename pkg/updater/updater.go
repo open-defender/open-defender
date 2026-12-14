@@ -20,8 +20,8 @@ import (
 )
 
 var (
-	versionURL = "https://raw.githubusercontent.com/fridalif/open-defender/main/version.txt"
-	releaseURL = "https://github.com/fridalif/open-defender/releases/download/%s/open-defender_%s"
+	versionURL = "https://raw.githubusercontent.com/open-defender/open-defender/main/version.txt"
+	releaseURL = "https://github.com/open-defender/open-defender/releases/download/%s/open-defender_%s"
 )
 
 const (
