@@ -37,7 +37,7 @@ func DurationFromSeconds(seconds uint64) (time.Duration, error) {
 var (
 	validModes           = []string{modeDisabled, "logger", modeBlocker}
 	validEngines         = []string{engineSyslog, "journal", "docker"}
-	validFirewallEngines = []string{"iptables", "nftables", "firewalld"}
+	validFirewallEngines = []string{"iptables", "nftables", "firewalld", "xdp"}
 	firewallChainName    = regexp.MustCompile("^[A-Za-z0-9_][A-Za-z0-9_./-]*$")
 	journalUnitSelector  = regexp.MustCompile("^[A-Za-z0-9_.:@\\\\*?\\[\\]!^-]+$")
 )

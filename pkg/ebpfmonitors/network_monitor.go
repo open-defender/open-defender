@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
 	"github.com/cilium/ebpf/rlimit"
@@ -36,26 +37,32 @@ type networkMonitor struct {
 	cfg         config.EbpfNetworkAntireconConfig
 	bp          banpool.BanPool
 	logFunction func(message string, isNewBan bool)
+	xdpBans     *ebpf.Map
 }
 
 type NetworkMonitor interface {
 	Run() error
 }
 
-func NewNetworkMonitor(ctx context.Context, cancel context.CancelFunc, cfg config.EbpfNetworkAntireconConfig, bp banpool.BanPool, logFunction func(message string, isNewBan bool)) NetworkMonitor {
+func NewNetworkMonitor(ctx context.Context, cancel context.CancelFunc, cfg config.EbpfNetworkAntireconConfig, bp banpool.BanPool, logFunction func(message string, isNewBan bool), xdpBans ...*ebpf.Map) NetworkMonitor {
+	var banMap *ebpf.Map
+	if len(xdpBans) > 0 {
+		banMap = xdpBans[0]
+	}
 	return &networkMonitor{
 		ctx:         ctx,
 		cancel:      cancel,
 		cfg:         cfg,
 		bp:          bp,
 		logFunction: logFunction,
+		xdpBans:     banMap,
 	}
 }
 
 type portSet map[uint16]struct{}
 
 func (nm *networkMonitor) Run() error {
-	if nm.cfg.Mode == "disabled" {
+	if nm.cfg.Mode == "disabled" && nm.xdpBans == nil {
 		return nil
 	}
 
@@ -79,7 +86,20 @@ func (nm *networkMonitor) Run() error {
 	}
 
 	objs := ebpfmonitors.NetworkMonitorObjects{}
-	if err := ebpfmonitors.LoadNetworkMonitorObjects(&objs, nil); err != nil {
+	spec, err := ebpfmonitors.LoadNetworkMonitor()
+	if err != nil {
+		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantLoadObjects, err)
+	}
+	if nm.cfg.Mode == "disabled" {
+		if err := spec.Variables["collect_scan_events"].Set(uint32(0)); err != nil {
+			return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantLoadObjects, err)
+		}
+	}
+	opts := &ebpf.CollectionOptions{}
+	if nm.xdpBans != nil {
+		opts.MapReplacements = map[string]*ebpf.Map{"banned_ips": nm.xdpBans}
+	}
+	if err := spec.LoadAndAssign(&objs, opts); err != nil {
 		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantLoadObjects, err)
 	}
 	defer objs.Close()
@@ -89,6 +109,7 @@ func (nm *networkMonitor) Run() error {
 		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantAttachProgram, err)
 	}
 	var xdpLinks []link.Link
+	var attachErr error
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagUp == 0 {
 			continue
@@ -101,6 +122,9 @@ func (nm *networkMonitor) Run() error {
 		})
 		if err != nil {
 			log.Printf("ebpfmonitors.Run() -> skip XDP on %s: %v", iface.Name, err)
+			if nm.xdpBans != nil {
+				attachErr = errors.Join(attachErr, fmt.Errorf("%s: %w", iface.Name, err))
+			}
 			continue
 		}
 		xdpLinks = append(xdpLinks, l)
@@ -113,6 +137,16 @@ func (nm *networkMonitor) Run() error {
 			}
 		}
 	}()
+	if attachErr != nil {
+		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantAttachProgram, attachErr)
+	}
+	if nm.xdpBans != nil && len(xdpLinks) == 0 {
+		return fmt.Errorf("ebpfmonitors.Run() -> %w: no interfaces attached", ErrCantAttachProgram)
+	}
+	if nm.cfg.Mode == "disabled" {
+		<-nm.ctx.Done()
+		return nil
+	}
 	reader, err := ringbuf.NewReader(objs.Events)
 	if err != nil {
 		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantOpenRingbuf, err)

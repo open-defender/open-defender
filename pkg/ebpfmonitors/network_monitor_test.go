@@ -12,9 +12,27 @@ import (
 
 	"open-defender/pkg/banpool/mocks"
 	"open-defender/pkg/config"
+	gobpfs "open-defender/pkg/ebpfmonitors/gobpfs"
 
 	"go.uber.org/mock/gomock"
 )
+
+func TestNetworkProgramHasBanMapAndScanSwitch(t *testing.T) {
+	spec, err := gobpfs.LoadNetworkMonitor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := spec.Maps["banned_ips"]
+	if m == nil || m.KeySize != 4 || m.ValueSize != 1 || m.MaxEntries != 65536 {
+		t.Fatalf("unexpected ban map: %+v", m)
+	}
+	if spec.Variables["collect_scan_events"] == nil {
+		t.Fatal("missing scan event switch")
+	}
+	if err := spec.Variables["collect_scan_events"].Set(uint32(0)); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func newNetworkMonitor(t *testing.T, cfg config.EbpfNetworkAntireconConfig, bp *mocks.MockBanPool, logFunction func(string, bool)) *networkMonitor {
 	t.Helper()

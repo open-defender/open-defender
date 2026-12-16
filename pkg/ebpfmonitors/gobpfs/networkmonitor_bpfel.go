@@ -16,8 +16,10 @@ import (
 //
 // Used for safe lookups in a Collection or CollectionSpec.
 const (
+	NetworkMonitorMapBannedIps          = "banned_ips"
 	NetworkMonitorMapEvents             = "events"
 	NetworkMonitorProgXdpNetworkMonitor = "xdp_network_monitor"
+	NetworkMonitorVarCollectScanEvents  = "collect_scan_events"
 )
 
 // LoadNetworkMonitor returns the embedded CollectionSpec for NetworkMonitor.
@@ -69,13 +71,15 @@ type NetworkMonitorProgramSpecs struct {
 //
 // It can be passed ebpf.CollectionSpec.Assign.
 type NetworkMonitorMapSpecs struct {
-	Events *ebpf.MapSpec `ebpf:"events"`
+	BannedIps *ebpf.MapSpec `ebpf:"banned_ips"`
+	Events    *ebpf.MapSpec `ebpf:"events"`
 }
 
 // NetworkMonitorVariableSpecs contains global variables before they are loaded into the kernel.
 //
 // It can be passed ebpf.CollectionSpec.Assign.
 type NetworkMonitorVariableSpecs struct {
+	CollectScanEvents *ebpf.VariableSpec `ebpf:"collect_scan_events"`
 }
 
 // NetworkMonitorObjects contains all objects after they have been loaded into the kernel.
@@ -98,11 +102,13 @@ func (o *NetworkMonitorObjects) Close() error {
 //
 // It can be passed to LoadNetworkMonitorObjects or ebpf.CollectionSpec.LoadAndAssign.
 type NetworkMonitorMaps struct {
-	Events *ebpf.Map `ebpf:"events"`
+	BannedIps *ebpf.Map `ebpf:"banned_ips"`
+	Events    *ebpf.Map `ebpf:"events"`
 }
 
 func (m *NetworkMonitorMaps) Close() error {
 	return _NetworkMonitorClose(
+		m.BannedIps,
 		m.Events,
 	)
 }
@@ -111,6 +117,7 @@ func (m *NetworkMonitorMaps) Close() error {
 //
 // It can be passed to LoadNetworkMonitorObjects or ebpf.CollectionSpec.LoadAndAssign.
 type NetworkMonitorVariables struct {
+	CollectScanEvents *ebpf.Variable `ebpf:"collect_scan_events"`
 }
 
 // NetworkMonitorPrograms contains all programs after they have been loaded into the kernel.
