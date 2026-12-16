@@ -20,7 +20,7 @@ type BanPool interface {
 
 type banPool struct {
 	repository  Repository
-	firewall    Firewall
+	firewall    FirewallI
 	mutex       sync.Mutex
 	expirations *unbanScheduler
 }
@@ -35,7 +35,7 @@ func New(cfg *config.Config) (BanPool, error) {
 		return nil, fmt.Errorf("banpool.New() -> %w", err)
 	}
 	filterDockerChainsWithoutDockerEngine(cfg)
-	fw, err := NewFirewall(cfg.FirewallEngine, cfg.FirewallChains)
+	fw, err := NewFW(cfg.FirewallEngine, cfg.FirewallChains, nil, nil)
 	if err != nil {
 		return nil, err
 	}

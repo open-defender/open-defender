@@ -13,8 +13,15 @@ import (
 	"open-defender/pkg/config"
 )
 
-func NewBanPoolForTest(repository Repository, firewall Firewall) BanPool {
+func NewBanPoolForTest(repository Repository, firewall FirewallI) BanPool {
 	return &banPool{repository: repository, firewall: firewall}
+}
+
+func newFirewallForTest(engine string, chains ...[]string) (FirewallI, error) {
+	if len(chains) == 0 {
+		return NewFW(engine, nil, nil, nil)
+	}
+	return NewFW(engine, chains[0], nil, nil)
 }
 
 func NewRepositoryForTest(db DB) Repository {
@@ -64,15 +71,15 @@ func TestFirewallRejectsInvalidChainsBeforeRunningCommands(t *testing.T) {
 		return nil, nil
 	})
 	for _, name := range []string{"--help", "INPUT extra", "input;"} {
-		if _, err := NewFirewall("nftables", []string{"input", name}); !errors.Is(err, config.ErrInvalidValue) {
-			t.Errorf("NewFirewall() with chain %q error = %v, want ErrInvalidValue", name, err)
+		if _, err := newFirewallForTest("nftables", []string{"input", name}); !errors.Is(err, config.ErrInvalidValue) {
+			t.Errorf("newFirewallForTest() with chain %q error = %v, want ErrInvalidValue", name, err)
 		}
 	}
 }
 
 func TestFirewallCopiesValidatedChainNames(t *testing.T) {
 	chains := []string{"DOCKER-USER"}
-	fw, err := NewFirewall("iptables", chains)
+	fw, err := newFirewallForTest("iptables", chains)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +101,7 @@ func TestFirewallRejectsInvalidIP(t *testing.T) {
 		return nil, nil
 	})
 
-	fw, _ := NewFirewall("iptables")
+	fw, _ := newFirewallForTest("iptables")
 	if err := fw.Ban("not-an-ip"); !errors.Is(err, ErrInvalidIP) {
 		t.Errorf("Ban() error = %v, want ErrInvalidIP", err)
 	}
@@ -103,12 +110,35 @@ func TestFirewallRejectsInvalidIP(t *testing.T) {
 	}
 }
 
+func TestXDPFirewallConvertsAndValidatesAddresses(t *testing.T) {
+	var inserted, deleted uint32
+	fw, err := NewFW("xdp", nil, func(ip uint32) error { inserted = ip; return nil }, func(ip uint32) error { deleted = ip; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fw.Ban("192.0.2.1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := fw.Unban("192.0.2.1"); err != nil {
+		t.Fatal(err)
+	}
+	if inserted != 0xc0000201 || deleted != inserted {
+		t.Fatalf("inserted=%x deleted=%x", inserted, deleted)
+	}
+	if err := fw.Ban("2001:db8::1"); !errors.Is(err, ErrInvalidIP) {
+		t.Fatalf("IPv6 error = %v", err)
+	}
+	if _, err := NewFW("xdp", nil, nil, nil); err == nil {
+		t.Fatal("expected an error for missing map callbacks")
+	}
+}
+
 func TestFirewallRejectsReservedIPv4Addresses(t *testing.T) {
 	stubRunCommand(t, func(string, ...string) ([]byte, error) {
 		t.Fatal("runCommand must not be called for a reserved IPv4 address")
 		return nil, nil
 	})
-	fw, _ := NewFirewall("iptables")
+	fw, _ := newFirewallForTest("iptables")
 	for _, ip := range []string{"192.0.2.0", "192.0.2.255"} {
 		if err := fw.Ban(ip); !errors.Is(err, ErrReservedIPv4Address) {
 			t.Errorf("Ban(%q) error = %v, want ErrReservedIPv4Address", ip, err)
@@ -125,7 +155,7 @@ func TestFirewallBan(t *testing.T) {
 		}
 		return nil, nil
 	})
-	fw, _ := NewFirewall("iptables")
+	fw, _ := newFirewallForTest("iptables")
 	if err := fw.Ban("10.0.0.1"); err != nil {
 		t.Fatalf("Ban() error: %v", err)
 	}
@@ -144,7 +174,7 @@ func TestFirewallBanUsesConfiguredIPTablesChain(t *testing.T) {
 		return nil, nil
 	})
 
-	fw, _ := NewFirewall("iptables", []string{"DOCKER-USER"})
+	fw, _ := newFirewallForTest("iptables", []string{"DOCKER-USER"})
 	if err := fw.Ban("10.0.0.1"); err != nil {
 		t.Fatalf("Ban() error: %v", err)
 	}
@@ -167,7 +197,7 @@ func TestFirewallBanSucceedsWhenOneConfiguredChainFails(t *testing.T) {
 		return nil, nil
 	})
 
-	fw, _ := NewFirewall("iptables", []string{"INPUT", "DOCKER-USER"})
+	fw, _ := newFirewallForTest("iptables", []string{"INPUT", "DOCKER-USER"})
 	if err := fw.Ban("10.0.0.1"); err != nil {
 		t.Fatalf("Ban() error = %v, want success when INPUT was updated", err)
 	}
@@ -189,7 +219,7 @@ func TestFirewallUnbanAttemptsEveryConfiguredChain(t *testing.T) {
 		return nil, nil
 	})
 
-	fw, _ := NewFirewall("iptables", []string{"INPUT", "DOCKER-USER"})
+	fw, _ := newFirewallForTest("iptables", []string{"INPUT", "DOCKER-USER"})
 	if err := fw.Unban("10.0.0.1"); !errors.Is(err, ErrCantUnbanIP) {
 		t.Fatalf("Unban() error = %v, want ErrCantUnbanIP", err)
 	}
@@ -210,8 +240,8 @@ func TestNewFirewallCreatesNftablesForwardChainBeforeDocker(t *testing.T) {
 		return nil, nil
 	})
 
-	if _, err := NewFirewall("nftables", []string{nftablesForwardBanChain}); err != nil {
-		t.Fatalf("NewFirewall() error: %v", err)
+	if _, err := newFirewallForTest("nftables", []string{nftablesForwardBanChain}); err != nil {
+		t.Fatalf("newFirewallForTest() error: %v", err)
 	}
 	if !hasArg(addChain, "{ type filter hook forward priority filter - 1; policy accept; }") {
 		t.Fatalf("nft add-chain arguments = %v, want forward chain before Docker", addChain)
@@ -224,7 +254,7 @@ func TestFirewallBanAlreadyPresent(t *testing.T) {
 		calls++
 		return nil, nil
 	})
-	fw, _ := NewFirewall("iptables")
+	fw, _ := newFirewallForTest("iptables")
 	if err := fw.Ban("10.0.0.1"); err != nil {
 		t.Fatalf("Ban() error: %v", err)
 	}
@@ -240,7 +270,7 @@ func TestFirewallBanInsertFails(t *testing.T) {
 		}
 		return []byte("err"), errors.New("exit 1")
 	})
-	fw, _ := NewFirewall("iptables")
+	fw, _ := newFirewallForTest("iptables")
 	if err := fw.Ban("10.0.0.1"); !errors.Is(err, ErrCantBanIP) {
 		t.Fatalf("Ban() error = %v, want ErrCantBanIP", err)
 	}
@@ -252,7 +282,7 @@ func TestFirewallUnban(t *testing.T) {
 		calls = append(calls, args)
 		return nil, nil
 	})
-	fw, _ := NewFirewall("iptables")
+	fw, _ := newFirewallForTest("iptables")
 	if err := fw.Unban("10.0.0.1"); err != nil {
 		t.Fatalf("Unban() error: %v", err)
 	}
@@ -286,7 +316,7 @@ func TestNftablesUnbanValidatesHandle(t *testing.T) {
 				}
 				return nil, nil
 			})
-			fw, err := NewFirewall("nftables")
+			fw, err := newFirewallForTest("nftables")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -309,7 +339,7 @@ func TestFirewallUnbanAbsent(t *testing.T) {
 	stubRunCommand(t, func(string, ...string) ([]byte, error) {
 		return nil, errors.New("no rule")
 	})
-	fw, _ := NewFirewall("iptables")
+	fw, _ := newFirewallForTest("iptables")
 	if err := fw.Unban("10.0.0.1"); err != nil {
 		t.Fatalf("Unban() error: %v", err)
 	}
@@ -322,7 +352,7 @@ func TestFirewallUnbanDeleteFails(t *testing.T) {
 		}
 		return []byte("err"), errors.New("exit 1")
 	})
-	fw, _ := NewFirewall("iptables")
+	fw, _ := newFirewallForTest("iptables")
 
 	if err := fw.Unban("10.0.0.1"); !errors.Is(err, ErrCantUnbanIP) {
 		t.Fatalf("Unban() error = %v, want ErrCantUnbanIP", err)
