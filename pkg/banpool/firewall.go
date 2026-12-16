@@ -365,3 +365,33 @@ func (fwd *firewalldFW) Ban(ip string) error {
 func (fwd *firewalldFW) Unban(ip string) error {
 	return nil
 }
+
+func NewFW(fwengine string, chains []string, banPool []uint32) (FirewallI, error) {
+	switch fwengine {
+	case "iptables":
+		return newIptablesFW(chains)
+	case "nftables":
+		return newNftablesFW(chains)
+	case "firewalld":
+		return newFirewalldFW(chains)
+	case "xdp":
+		return newXDPFW(banPool)
+	}
+	return nil, fmt.Errorf("%w: %s", ErrEngineNotFound, fwengine)
+}
+
+func newIptablesFW(chains []string) (*iptablesFW, error) {
+
+}
+
+func newNftablesFW(chains []string) (*nftablesFW, error) {
+
+}
+
+func newFirewalldFW(chains []string) (*firewalldFW, error) {
+
+}
+
+func newXDPFW(banPool []uint32) (*xdpFW, error) {
+
+}
