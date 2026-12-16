@@ -317,3 +317,15 @@ type FirewallI interface {
 		return nil
 	}
 */
+
+type xdpFW struct {
+}
+
+type iptablesFW struct {
+}
+
+type nftablesFW struct {
+}
+
+type firewalldFW struct {
+}
