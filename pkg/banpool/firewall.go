@@ -5,6 +5,7 @@ package banpool
 import (
 	"fmt"
 	"os/exec"
+	"slices"
 
 	"open-defender/pkg/config"
 )
@@ -354,6 +355,28 @@ func (nfw *nftablesFW) Unban(ip string) error {
 	return nil
 }
 
+func (f *nftablesFW) ensureChain(chain string) error {
+	if _, err := runCommand("nft", "list", "chain", "inet", "filter", chain); err == nil {
+		return nil
+	}
+
+	definition := ""
+	switch chain {
+	case nftablesBanChain:
+		definition = "{ type filter hook input priority filter; policy accept; }"
+	case nftablesForwardBanChain:
+		definition = "{ type filter hook forward priority filter - 1; policy accept; }"
+	default:
+		return fmt.Errorf("banpool.firewall.NewFirewall -> unsupported nftables chain: %s", chain)
+	}
+
+	if output, err := runCommand("nft", "add", "chain", "inet", "filter", chain, definition); err != nil {
+		return fmt.Errorf("banpool.firewall.NewFirewall -> %v: %s", err, output)
+	}
+
+	return nil
+}
+
 type firewalldFW struct {
 	chains []string
 }
@@ -364,6 +387,34 @@ func (fwd *firewalldFW) Ban(ip string) error {
 
 func (fwd *firewalldFW) Unban(ip string) error {
 	return nil
+}
+
+func (f *firewalldFW) ensureDockerPolicy() error {
+	if _, err := runCommand("firewall-cmd", "--info-policy", firewalldDockerPolicy); err == nil {
+		return nil
+	}
+
+	commands := [][]string{
+		{"--new-policy", firewalldDockerPolicy},
+		{"--policy", firewalldDockerPolicy, "--add-ingress-zone", "ANY"},
+		{"--policy", firewalldDockerPolicy, "--add-egress-zone", "docker"},
+		{"--policy", firewalldDockerPolicy, "--set-priority", "-100"},
+	}
+	for _, args := range commands {
+		if output, err := runCommand("firewall-cmd", args...); err != nil {
+			return fmt.Errorf("banpool.firewall.NewFirewall -> cannot configure firewalld Docker policy: %v: %s", err, output)
+		}
+	}
+	return nil
+}
+
+func (f *firewalldFW) hasChain(want string) bool {
+	for _, chain := range f.chains {
+		if chain == want {
+			return true
+		}
+	}
+	return false
 }
 
 func NewFW(fwengine string, chains []string, banPool []uint32) (FirewallI, error) {
@@ -380,18 +431,76 @@ func NewFW(fwengine string, chains []string, banPool []uint32) (FirewallI, error
 	return nil, fmt.Errorf("%w: %s", ErrEngineNotFound, fwengine)
 }
 
-func newIptablesFW(chains []string) (*iptablesFW, error) {
+func newIptablesFW(chains ...[]string) (*iptablesFW, error) {
+	firewallChains := []string{"INPUT"}
+	if len(chains) != 0 && len(chains[0]) != 0 {
+		firewallChains = slices.Clone(chains[0])
+	}
 
+	for _, chain := range firewallChains {
+		if err := config.ValidateFirewallChain(chain); err != nil {
+			return nil, fmt.Errorf("banpool.firewall.NewFirewall -> %w", err)
+		}
+	}
+
+	fw := &iptablesFW{chains: firewallChains}
+	return fw, nil
 }
 
-func newNftablesFW(chains []string) (*nftablesFW, error) {
+func newNftablesFW(chains ...[]string) (*nftablesFW, error) {
+	firewallChains := []string{"INPUT"}
+	if len(chains) != 0 && len(chains[0]) != 0 {
+		firewallChains = slices.Clone(chains[0])
+	}
+	if len(chains) == 0 {
+		firewallChains = []string{nftablesBanChain}
+	}
 
+	for _, chain := range firewallChains {
+		if err := config.ValidateFirewallChain(chain); err != nil {
+			return nil, fmt.Errorf("banpool.firewall.NewFirewall -> %w", err)
+		}
+	}
+
+	fw := &nftablesFW{chains: firewallChains}
+	if _, err := runCommand("nft", "list", "table", "inet", "filter"); err != nil {
+		if output, addErr := runCommand("nft", "add", "table", "inet", "filter"); addErr != nil {
+			return &nftablesFW{}, fmt.Errorf("banpool.firewall.NewFirewall -> %v: %s", addErr, output)
+		}
+	}
+
+	for _, chain := range firewallChains {
+		if err := fw.ensureChain(chain); err != nil {
+			return &nftablesFW{}, err
+		}
+	}
+	return fw, nil
 }
 
-func newFirewalldFW(chains []string) (*firewalldFW, error) {
+func newFirewalldFW(chains ...[]string) (*firewalldFW, error) {
+	firewallChains := []string{"INPUT"}
+	if len(chains) != 0 && len(chains[0]) != 0 {
+		firewallChains = slices.Clone(chains[0])
+	}
 
+	for _, chain := range firewallChains {
+		if err := config.ValidateFirewallChain(chain); err != nil {
+			return nil, fmt.Errorf("banpool.firewall.NewFirewall -> %w", err)
+		}
+	}
+
+	fw := &firewalldFW{chains: firewallChains}
+	if fw.hasChain(dockerUserChain) {
+		if err := fw.ensureDockerPolicy(); err != nil {
+			return &firewalldFW{}, err
+		}
+	}
+	return fw, nil
 }
 
 func newXDPFW(banPool []uint32) (*xdpFW, error) {
-
+	fw := &xdpFW{
+		bannedIPsPool: banPool,
+	}
+	return fw, nil
 }
