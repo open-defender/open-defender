@@ -319,13 +319,49 @@ type FirewallI interface {
 */
 
 type xdpFW struct {
+	bannedIPsPool []uint32
+}
+
+func (xfw *xdpFW) Ban(ip string) error {
+	return nil
+}
+
+func (xfw *xdpFW) Unban(ip string) error {
+	return nil
 }
 
 type iptablesFW struct {
+	chains []string
+}
+
+func (ifw *iptablesFW) Ban(ip string) error {
+	return nil
+}
+
+func (ifw *iptablesFW) Unban(ip string) error {
+	return nil
 }
 
 type nftablesFW struct {
+	chains []string
+}
+
+func (nfw *nftablesFW) Ban(ip string) error {
+	return nil
+}
+
+func (nfw *nftablesFW) Unban(ip string) error {
+	return nil
 }
 
 type firewalldFW struct {
+	chains []string
+}
+
+func (fwd *firewalldFW) Ban(ip string) error {
+	return nil
+}
+
+func (fwd *firewalldFW) Unban(ip string) error {
+	return nil
 }
