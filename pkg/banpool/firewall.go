@@ -320,7 +320,8 @@ type FirewallI interface {
 */
 
 type xdpFW struct {
-	bannedIPsPool []uint32
+	insertIntoBanpool func(ip uint32) error
+	deleteFromBanpool func(ip uint32) error
 }
 
 func (xfw *xdpFW) Ban(ip string) error {
@@ -417,7 +418,7 @@ func (f *firewalldFW) hasChain(want string) bool {
 	return false
 }
 
-func NewFW(fwengine string, chains []string, banPool []uint32) (FirewallI, error) {
+func NewFW(fwengine string, chains []string, insertIntoBanpool func(ip uint32) error, deleteFromBanpool func(ip uint32) error) (FirewallI, error) {
 	switch fwengine {
 	case "iptables":
 		return newIptablesFW(chains)
@@ -426,7 +427,7 @@ func NewFW(fwengine string, chains []string, banPool []uint32) (FirewallI, error
 	case "firewalld":
 		return newFirewalldFW(chains)
 	case "xdp":
-		return newXDPFW(banPool)
+		return newXDPFW(insertIntoBanpool, deleteFromBanpool)
 	}
 	return nil, fmt.Errorf("%w: %s", ErrEngineNotFound, fwengine)
 }
@@ -498,9 +499,10 @@ func newFirewalldFW(chains ...[]string) (*firewalldFW, error) {
 	return fw, nil
 }
 
-func newXDPFW(banPool []uint32) (*xdpFW, error) {
+func newXDPFW(insertIntoBanpool func(ip uint32) error, deleteFromBanpool func(ip uint32) error) (*xdpFW, error) {
 	fw := &xdpFW{
-		bannedIPsPool: banPool,
+		insertIntoBanpool: insertIntoBanpool,
+		deleteFromBanpool: deleteFromBanpool,
 	}
 	return fw, nil
 }
