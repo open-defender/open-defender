@@ -118,8 +118,21 @@ func (nm *networkMonitor) Run() error {
 		l, err := link.AttachXDP(link.XDPOptions{
 			Program:   objs.XdpNetworkMonitor,
 			Interface: iface.Index,
-			Flags:     link.XDPGenericMode,
+			Flags:     link.XDPDriverMode,
 		})
+		if err != nil {
+			nativeErr := err
+			l, err = link.AttachXDP(link.XDPOptions{
+				Program:   objs.XdpNetworkMonitor,
+				Interface: iface.Index,
+				Flags:     link.XDPGenericMode,
+			})
+			if err != nil {
+				err = fmt.Errorf("native: %v; generic: %w", nativeErr, err)
+			} else {
+				log.Printf("ebpfmonitors.Run() -> XDP native unavailable on %s: %v; using generic mode", iface.Name, nativeErr)
+			}
+		}
 		if err != nil {
 			log.Printf("ebpfmonitors.Run() -> skip XDP on %s: %v", iface.Name, err)
 			if nm.xdpBans != nil {
