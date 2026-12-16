@@ -38,16 +38,23 @@ type networkMonitor struct {
 	bp          banpool.BanPool
 	logFunction func(message string, isNewBan bool)
 	xdpBans     *ebpf.Map
+	ipWhitelist map[string]struct{}
 }
 
 type NetworkMonitor interface {
 	Run() error
 }
 
-func NewNetworkMonitor(ctx context.Context, cancel context.CancelFunc, cfg config.EbpfNetworkAntireconConfig, bp banpool.BanPool, logFunction func(message string, isNewBan bool), xdpBans ...*ebpf.Map) NetworkMonitor {
+func NewNetworkMonitor(ctx context.Context, cancel context.CancelFunc, cfg config.EbpfNetworkAntireconConfig, bp banpool.BanPool, logFunction func(message string, isNewBan bool), ipWhitelist []string, xdpBans ...*ebpf.Map) NetworkMonitor {
 	var banMap *ebpf.Map
 	if len(xdpBans) > 0 {
 		banMap = xdpBans[0]
+	}
+	allowed := make(map[string]struct{}, len(ipWhitelist))
+	for _, ip := range ipWhitelist {
+		if parsed := net.ParseIP(ip); parsed != nil && parsed.To4() != nil {
+			allowed[parsed.To4().String()] = struct{}{}
+		}
 	}
 	return &networkMonitor{
 		ctx:         ctx,
@@ -56,6 +63,7 @@ func NewNetworkMonitor(ctx context.Context, cancel context.CancelFunc, cfg confi
 		bp:          bp,
 		logFunction: logFunction,
 		xdpBans:     banMap,
+		ipWhitelist: allowed,
 	}
 }
 
@@ -181,7 +189,6 @@ func (nm *networkMonitor) Run() error {
 
 	for {
 		record, err := reader.Read()
-		// A busy ring can keep serving records past its deadline.
 		if now := time.Now(); !now.Before(windowEnd) {
 			ipPorts = make(map[uint32]portSet)
 			windowEnd = now.Add(window - now.Sub(windowEnd)%window)
@@ -199,6 +206,9 @@ func (nm *networkMonitor) Run() error {
 
 		event, ok := parseEvent(record.RawSample)
 		if !ok {
+			continue
+		}
+		if _, allowed := nm.ipWhitelist[ipString(event.SrcIP)]; allowed {
 			continue
 		}
 		if _, banned := whitelist[event.DestPort]; banned {
@@ -226,6 +236,9 @@ func (nm *networkMonitor) Run() error {
 }
 
 func (nm *networkMonitor) report(ip string, message string) {
+	if _, allowed := nm.ipWhitelist[ip]; allowed {
+		return
+	}
 	isNewBan := false
 	if nm.cfg.Mode == "blocker" {
 		alreadyBanned, err := nm.bp.BanIP(nm.ctx, ip, nm.cfg.BanSeconds)
@@ -256,7 +269,6 @@ func parseEvent(sample []byte) (NetworkEvent, bool) {
 	if len(sample) < 6 {
 		return NetworkEvent{}, false
 	}
-	// The bpfel program writes host-order fields to the ring buffer.
 	return NetworkEvent{
 		SrcIP:    binary.LittleEndian.Uint32(sample[0:4]),
 		DestPort: binary.LittleEndian.Uint16(sample[4:6]),

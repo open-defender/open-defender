@@ -34,7 +34,7 @@ func TestXDPBanFilteringIntegration(t *testing.T) {
 	}
 	var objs gobpfs.NetworkMonitorObjects
 	if err := spec.LoadAndAssign(&objs, nil); err != nil {
-		t.Skipf("cannot load eBPF: %v", err)
+		t.Fatalf("cannot load eBPF: %v", err)
 	}
 	defer objs.Close()
 
@@ -122,7 +122,7 @@ func TestRunDetectsSYNIntegration(t *testing.T) {
 	// ИСПРАВЛЕНО: используем правильное имя пакета gobpfs
 	probe := gobpfs.NetworkMonitorObjects{}
 	if err := gobpfs.LoadNetworkMonitorObjects(&probe, nil); err != nil {
-		t.Skipf("cannot load eBPF objects (kernel/BTF unsupported): %v", err)
+		t.Fatalf("cannot load eBPF objects: %v", err)
 	}
 	defer probe.Close()
 
@@ -143,7 +143,7 @@ func TestRunDetectsSYNIntegration(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	nm := NewNetworkMonitor(ctx, cancel, cfg, nil, logFunction)
+	nm := NewNetworkMonitor(ctx, cancel, cfg, nil, logFunction, nil)
 
 	done := make(chan struct{})
 	go func() {

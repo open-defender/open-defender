@@ -212,7 +212,7 @@ func (mh *monitorHub) RunNetworkMonitor(nc *config.EbpfNetworkAntireconConfig) e
 				Message: fmt.Sprintf("ip_ban -> %s is banned", ip),
 			})
 		}
-	}, banMap)
+	}, mh.cfg.IPWhiteList, banMap)
 	return nm.Run()
 }
 

@@ -53,7 +53,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 func TestNewNetworkMonitor(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	nm := NewNetworkMonitor(ctx, cancel, config.EbpfNetworkAntireconConfig{}, nil, func(string, bool) {})
+	nm := NewNetworkMonitor(ctx, cancel, config.EbpfNetworkAntireconConfig{}, nil, func(string, bool) {}, nil)
 	if nm == nil {
 		t.Fatal("NewNetworkMonitor() returned nil")
 	}
@@ -106,6 +106,14 @@ func TestPortsToSet(t *testing.T) {
 }
 
 func TestReport(t *testing.T) {
+	t.Run("whitelisted IP is neither banned nor reported", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		bp := mocks.NewMockBanPool(ctrl)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		nm := NewNetworkMonitor(ctx, cancel, config.EbpfNetworkAntireconConfig{Mode: "blocker", BanSeconds: 60}, bp, func(string, bool) { t.Error("whitelisted IP was reported") }, []string{"::ffff:1.2.3.4"}).(*networkMonitor)
+		nm.report("1.2.3.4", "scan")
+	})
 	t.Run("logger does not ban", func(t *testing.T) {
 		var gotMessage string
 		logFunction := func(message string, isNewBan bool) {

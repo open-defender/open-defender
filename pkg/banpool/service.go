@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cilium/ebpf"
+	"github.com/cilium/ebpf/rlimit"
 )
 
 type BanPool interface {
@@ -41,6 +42,9 @@ func New(cfg *config.Config) (BanPool, error) {
 	var xdpBans *ebpf.Map
 	var insert, remove func(uint32) error
 	if cfg.FirewallEngine == "xdp" {
+		if err := rlimit.RemoveMemlock(); err != nil {
+			log.Printf("banpool.New: remove BPF memlock limit: %v", err)
+		}
 		xdpBans, err = ebpf.NewMap(&ebpf.MapSpec{Name: "banned_ips", Type: ebpf.Hash, KeySize: 4, ValueSize: 1, MaxEntries: 65536})
 		if err != nil {
 			return nil, fmt.Errorf("banpool.New: create XDP ban map: %w", err)
