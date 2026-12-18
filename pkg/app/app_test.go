@@ -19,6 +19,8 @@ import (
 
 func disabledConfig() *config.Config {
 	c := config.New()
+	c.FirewallEngine = "iptables"
+	c.FirewallChains = []string{"INPUT"}
 	c.SSHMonitor.Mode = "disabled"
 	c.WebReconMonitor.Mode = "disabled"
 	c.WebBruteMonitor.Mode = "disabled"

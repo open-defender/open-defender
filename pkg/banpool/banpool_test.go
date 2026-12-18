@@ -32,6 +32,8 @@ func cancelledContext() context.Context {
 
 func TestNewBanPool(t *testing.T) {
 	cfg := config.New()
+	cfg.FirewallEngine = "iptables"
+	cfg.FirewallChains = []string{"INPUT"}
 	cfg.BlockedIPsDatabase = filepath.Join(t.TempDir(), "blocked.db")
 
 	if _, err := banpool.New(cfg); err != nil {
