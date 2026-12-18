@@ -118,7 +118,7 @@ func defaultUserCommandExecutionController() UserCommandExecutionController {
 func New() *Config {
 	config := &Config{
 		BlockedIPsDatabase: "/var/open-defender/blocked.db",
-		FirewallEngine:     "iptables",
+		FirewallEngine:     "xdp",
 		Exporter: ExporterConfig{
 			Enabled:              false,
 			EndpointAddress:      "wss://connector.light-defender.ru/ (get this in dashboard.light-defender.ru)",
