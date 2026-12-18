@@ -79,6 +79,20 @@ func TestValidateValid(t *testing.T) {
 	}
 }
 
+func TestXDPConfigRoundTripValidates(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := disabledConfig().SaveConfig(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded := New()
+	if err := loaded.LoadConfigReadOnly(path); err != nil {
+		t.Fatal(err)
+	}
+	if problems := loaded.Validate(); len(problems) != 0 {
+		t.Fatalf("Validate() after XDP config round trip = %v, want none", problems)
+	}
+}
+
 func TestValidateProblems(t *testing.T) {
 	existing := filepath.Join(t.TempDir(), "log")
 	if err := os.WriteFile(existing, []byte("x"), 0644); err != nil {
@@ -92,7 +106,7 @@ func TestValidateProblems(t *testing.T) {
 	}{
 		{"empty database", func(c *Config) { c.BlockedIPsDatabase = "  " }, ErrEmptyValue},
 		{"bad firewall engine", func(c *Config) { c.FirewallEngine = "unknown" }, ErrInvalidValue},
-		{"empty firewall chains", func(c *Config) { c.FirewallChains = []string{} }, ErrEmptyValue},
+		{"empty firewall chains", func(c *Config) { c.FirewallEngine = "iptables"; c.FirewallChains = []string{} }, ErrEmptyValue},
 		{"invalid firewall chain", func(c *Config) { c.FirewallChains = []string{"INPUT extra"} }, ErrInvalidValue},
 		{"bad whitelist ip", func(c *Config) { c.IPWhiteList = []string{"nope"} }, ErrInvalidIP},
 		{"bad mode", func(c *Config) { c.SSHMonitor.Mode = "banana" }, ErrInvalidValue},

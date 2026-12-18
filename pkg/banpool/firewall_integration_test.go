@@ -31,7 +31,7 @@ func TestFirewallIntegration(t *testing.T) {
 	cleanup()
 	t.Cleanup(cleanup)
 
-	fw, _ := NewFirewall("iptables")
+	fw, _ := newFirewallForTest("iptables")
 
 	if err := fw.Ban(testDocumentationIP); err != nil {
 		t.Fatalf("Ban() error: %v", err)

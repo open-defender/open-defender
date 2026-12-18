@@ -95,7 +95,7 @@ type ExporterConfig struct {
 type Config struct {
 	IPWhiteList        []string              `yaml:"ip_whitelist" json:"ip_whitelist" comment:"these addresses are never banned, the addresses of the machine itself are put here on the first run"`
 	BlockedIPsDatabase string                `yaml:"blocked_ips_database" json:"blocked_ips_database" comment:"the bans outlive a restart of the daemon, they are kept here"`
-	FirewallEngine     string                `yaml:"firewall_engine" json:"firewall_engine" comment:"iptables, nftables, firewalld"`
+	FirewallEngine     string                `yaml:"firewall_engine" json:"firewall_engine" comment:"iptables, nftables, firewalld, xdp"`
 	FirewallChains     []string              `yaml:"firewall_chains" json:"firewall_chains" comment:"your firewall chains to ban, for example (INPUT, DOCKER-USER, etc.)"`
 	Exporter           ExporterConfig        `yaml:"exporter" json:"exporter" comment:"settings for export events to dashboard"`
 	SSHMonitor         SSHMonitorConfig      `yaml:"ssh_monitor" json:"ssh_monitor" comment:"failed ssh logins"`
@@ -118,7 +118,7 @@ func defaultUserCommandExecutionController() UserCommandExecutionController {
 func New() *Config {
 	config := &Config{
 		BlockedIPsDatabase: "/var/open-defender/blocked.db",
-		FirewallEngine:     "iptables",
+		FirewallEngine:     "xdp",
 		Exporter: ExporterConfig{
 			Enabled:              false,
 			EndpointAddress:      "wss://connector.light-defender.ru/ (get this in dashboard.light-defender.ru)",

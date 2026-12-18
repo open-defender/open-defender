@@ -5,6 +5,13 @@
 char __license[] SEC("license") = "Dual MIT/GPL";
 
 #define ETH_P_IP 0x0800
+#define ETH_P_8021Q 0x8100
+#define ETH_P_8021AD 0x88a8
+
+struct vlan_header {
+    __be16 tci;
+    __be16 protocol;
+};
 
 struct event {
     __u32 saddr;
@@ -16,6 +23,16 @@ struct {
     __uint(max_entries, 256 * 1024);
 } events SEC(".maps");
 
+/* Keys use the same host-order IPv4 representation as event.saddr. */
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 65536);
+    __type(key, __u32);
+    __type(value, __u8);
+} banned_ips SEC(".maps");
+
+const volatile __u32 collect_scan_events = 1;
+
 SEC("xdp")
 int xdp_network_monitor(struct xdp_md *ctx)
 {
@@ -26,11 +43,29 @@ int xdp_network_monitor(struct xdp_md *ctx)
     if ((void *)(eth + 1) > data_end)
         return XDP_PASS;
 
-    if (bpf_ntohs(eth->h_proto) != ETH_P_IP)
+    __u16 protocol = bpf_ntohs(eth->h_proto);
+    void *network_header = eth + 1;
+    for (int i = 0; i < 2; i++) {
+        if (protocol != ETH_P_8021Q && protocol != ETH_P_8021AD)
+            break;
+        struct vlan_header *vlan = network_header;
+        if ((void *)(vlan + 1) > data_end)
+            return XDP_PASS;
+        protocol = bpf_ntohs(vlan->protocol);
+        network_header = vlan + 1;
+    }
+    if (protocol != ETH_P_IP)
         return XDP_PASS;
 
-    struct iphdr *ip = (struct iphdr *)(eth + 1);
+    struct iphdr *ip = network_header;
     if ((void *)(ip + 1) > data_end)
+        return XDP_PASS;
+
+    __u32 saddr = bpf_ntohl(ip->saddr);
+    if (bpf_map_lookup_elem(&banned_ips, &saddr))
+        return XDP_DROP;
+
+    if (!collect_scan_events)
         return XDP_PASS;
 
     if (ip->protocol != IPPROTO_TCP)
@@ -51,7 +86,7 @@ int xdp_network_monitor(struct xdp_md *ctx)
     if (!e)
         return XDP_PASS;
 
-    e->saddr = bpf_ntohl(ip->saddr);
+    e->saddr = saddr;
     e->dport = bpf_ntohs(tcp->dest);
 
     bpf_ringbuf_submit(e, 0);

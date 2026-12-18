@@ -10,6 +10,9 @@ import (
 	"open-defender/pkg/config"
 	"sync"
 	"time"
+
+	"github.com/cilium/ebpf"
+	"github.com/cilium/ebpf/rlimit"
 )
 
 type BanPool interface {
@@ -20,9 +23,10 @@ type BanPool interface {
 
 type banPool struct {
 	repository  Repository
-	firewall    Firewall
+	firewall    FirewallI
 	mutex       sync.Mutex
 	expirations *unbanScheduler
+	xdpBans     *ebpf.Map
 }
 
 const maxUnbanRetries = 5
@@ -35,15 +39,40 @@ func New(cfg *config.Config) (BanPool, error) {
 		return nil, fmt.Errorf("banpool.New() -> %w", err)
 	}
 	filterDockerChainsWithoutDockerEngine(cfg)
-	fw, err := NewFirewall(cfg.FirewallEngine, cfg.FirewallChains)
+	var xdpBans *ebpf.Map
+	var insert, remove func(uint32) error
+	if cfg.FirewallEngine == "xdp" {
+		if err := rlimit.RemoveMemlock(); err != nil {
+			log.Printf("banpool.New: remove BPF memlock limit: %v", err)
+		}
+		xdpBans, err = ebpf.NewMap(&ebpf.MapSpec{Name: "banned_ips", Type: ebpf.Hash, KeySize: 4, ValueSize: 1, MaxEntries: 65536})
+		if err != nil {
+			return nil, fmt.Errorf("banpool.New: create XDP ban map: %w", err)
+		}
+		insert = func(ip uint32) error { value := uint8(1); return xdpBans.Put(ip, value) }
+		remove = func(ip uint32) error {
+			err := xdpBans.Delete(ip)
+			if errors.Is(err, ebpf.ErrKeyNotExist) {
+				return nil
+			}
+			return err
+		}
+	}
+	fw, err := NewFW(cfg.FirewallEngine, cfg.FirewallChains, insert, remove)
 	if err != nil {
+		if xdpBans != nil {
+			_ = xdpBans.Close()
+		}
 		return nil, err
 	}
 	return &banPool{
 		repository: repository,
 		firewall:   fw,
+		xdpBans:    xdpBans,
 	}, nil
 }
+
+func (bp *banPool) XDPBanMap() *ebpf.Map { return bp.xdpBans }
 
 func filterDockerChainsWithoutDockerEngine(cfg *config.Config) {
 	hasDockerEngine := false

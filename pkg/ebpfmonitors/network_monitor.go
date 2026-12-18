@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
 	"github.com/cilium/ebpf/rlimit"
@@ -36,26 +37,40 @@ type networkMonitor struct {
 	cfg         config.EbpfNetworkAntireconConfig
 	bp          banpool.BanPool
 	logFunction func(message string, isNewBan bool)
+	xdpBans     *ebpf.Map
+	ipWhitelist map[string]struct{}
 }
 
 type NetworkMonitor interface {
 	Run() error
 }
 
-func NewNetworkMonitor(ctx context.Context, cancel context.CancelFunc, cfg config.EbpfNetworkAntireconConfig, bp banpool.BanPool, logFunction func(message string, isNewBan bool)) NetworkMonitor {
+func NewNetworkMonitor(ctx context.Context, cancel context.CancelFunc, cfg config.EbpfNetworkAntireconConfig, bp banpool.BanPool, logFunction func(message string, isNewBan bool), ipWhitelist []string, xdpBans ...*ebpf.Map) NetworkMonitor {
+	var banMap *ebpf.Map
+	if len(xdpBans) > 0 {
+		banMap = xdpBans[0]
+	}
+	allowed := make(map[string]struct{}, len(ipWhitelist))
+	for _, ip := range ipWhitelist {
+		if parsed := net.ParseIP(ip); parsed != nil && parsed.To4() != nil {
+			allowed[parsed.To4().String()] = struct{}{}
+		}
+	}
 	return &networkMonitor{
 		ctx:         ctx,
 		cancel:      cancel,
 		cfg:         cfg,
 		bp:          bp,
 		logFunction: logFunction,
+		xdpBans:     banMap,
+		ipWhitelist: allowed,
 	}
 }
 
 type portSet map[uint16]struct{}
 
 func (nm *networkMonitor) Run() error {
-	if nm.cfg.Mode == "disabled" {
+	if nm.cfg.Mode == "disabled" && nm.xdpBans == nil {
 		return nil
 	}
 
@@ -79,7 +94,20 @@ func (nm *networkMonitor) Run() error {
 	}
 
 	objs := ebpfmonitors.NetworkMonitorObjects{}
-	if err := ebpfmonitors.LoadNetworkMonitorObjects(&objs, nil); err != nil {
+	spec, err := ebpfmonitors.LoadNetworkMonitor()
+	if err != nil {
+		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantLoadObjects, err)
+	}
+	if nm.cfg.Mode == "disabled" {
+		if err := spec.Variables["collect_scan_events"].Set(uint32(0)); err != nil {
+			return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantLoadObjects, err)
+		}
+	}
+	opts := &ebpf.CollectionOptions{}
+	if nm.xdpBans != nil {
+		opts.MapReplacements = map[string]*ebpf.Map{"banned_ips": nm.xdpBans}
+	}
+	if err := spec.LoadAndAssign(&objs, opts); err != nil {
 		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantLoadObjects, err)
 	}
 	defer objs.Close()
@@ -89,6 +117,7 @@ func (nm *networkMonitor) Run() error {
 		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantAttachProgram, err)
 	}
 	var xdpLinks []link.Link
+	var attachErr error
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagUp == 0 {
 			continue
@@ -97,10 +126,26 @@ func (nm *networkMonitor) Run() error {
 		l, err := link.AttachXDP(link.XDPOptions{
 			Program:   objs.XdpNetworkMonitor,
 			Interface: iface.Index,
-			Flags:     link.XDPGenericMode,
+			Flags:     link.XDPDriverMode,
 		})
 		if err != nil {
+			nativeErr := err
+			l, err = link.AttachXDP(link.XDPOptions{
+				Program:   objs.XdpNetworkMonitor,
+				Interface: iface.Index,
+				Flags:     link.XDPGenericMode,
+			})
+			if err != nil {
+				err = fmt.Errorf("native: %v; generic: %w", nativeErr, err)
+			} else {
+				log.Printf("ebpfmonitors.Run() -> XDP native unavailable on %s: %v; using generic mode", iface.Name, nativeErr)
+			}
+		}
+		if err != nil {
 			log.Printf("ebpfmonitors.Run() -> skip XDP on %s: %v", iface.Name, err)
+			if nm.xdpBans != nil {
+				attachErr = errors.Join(attachErr, fmt.Errorf("%s: %w", iface.Name, err))
+			}
 			continue
 		}
 		xdpLinks = append(xdpLinks, l)
@@ -113,6 +158,16 @@ func (nm *networkMonitor) Run() error {
 			}
 		}
 	}()
+	if attachErr != nil {
+		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantAttachProgram, attachErr)
+	}
+	if nm.xdpBans != nil && len(xdpLinks) == 0 {
+		return fmt.Errorf("ebpfmonitors.Run() -> %w: no interfaces attached", ErrCantAttachProgram)
+	}
+	if nm.cfg.Mode == "disabled" {
+		<-nm.ctx.Done()
+		return nil
+	}
 	reader, err := ringbuf.NewReader(objs.Events)
 	if err != nil {
 		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantOpenRingbuf, err)
@@ -134,7 +189,6 @@ func (nm *networkMonitor) Run() error {
 
 	for {
 		record, err := reader.Read()
-		// A busy ring can keep serving records past its deadline.
 		if now := time.Now(); !now.Before(windowEnd) {
 			ipPorts = make(map[uint32]portSet)
 			windowEnd = now.Add(window - now.Sub(windowEnd)%window)
@@ -152,6 +206,9 @@ func (nm *networkMonitor) Run() error {
 
 		event, ok := parseEvent(record.RawSample)
 		if !ok {
+			continue
+		}
+		if _, allowed := nm.ipWhitelist[ipString(event.SrcIP)]; allowed {
 			continue
 		}
 		if _, banned := whitelist[event.DestPort]; banned {
@@ -179,6 +236,9 @@ func (nm *networkMonitor) Run() error {
 }
 
 func (nm *networkMonitor) report(ip string, message string) {
+	if _, allowed := nm.ipWhitelist[ip]; allowed {
+		return
+	}
 	isNewBan := false
 	if nm.cfg.Mode == "blocker" {
 		alreadyBanned, err := nm.bp.BanIP(nm.ctx, ip, nm.cfg.BanSeconds)
@@ -209,7 +269,6 @@ func parseEvent(sample []byte) (NetworkEvent, bool) {
 	if len(sample) < 6 {
 		return NetworkEvent{}, false
 	}
-	// The bpfel program writes host-order fields to the ring buffer.
 	return NetworkEvent{
 		SrcIP:    binary.LittleEndian.Uint32(sample[0:4]),
 		DestPort: binary.LittleEndian.Uint16(sample[4:6]),

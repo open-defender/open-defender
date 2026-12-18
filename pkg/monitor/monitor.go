@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cilium/ebpf"
 	"github.com/shirou/gopsutil/v3/cpu"
 	"github.com/shirou/gopsutil/v3/disk"
 	"github.com/shirou/gopsutil/v3/mem"
@@ -114,6 +115,9 @@ func (mh *monitorHub) runCycle() {
 	mh.wg.Go(func() {
 		if err := mh.RunNetworkMonitor(&mh.cfg.EbpfMonitors.NetworkAntirecon); err != nil {
 			log.Println(err.Error())
+			if mh.cfg.FirewallEngine == "xdp" {
+				mh.cancel()
+			}
 		}
 	})
 	mh.wg.Go(func() {
@@ -186,6 +190,13 @@ func (mh *monitorHub) alertSync(critLevel int, event protocol.AlertEvent, afterA
 }
 
 func (mh *monitorHub) RunNetworkMonitor(nc *config.EbpfNetworkAntireconConfig) error {
+	var banMap *ebpf.Map
+	if provider, ok := mh.bp.(interface{ XDPBanMap() *ebpf.Map }); ok {
+		banMap = provider.XDPBanMap()
+	}
+	if mh.cfg.FirewallEngine == "xdp" && banMap == nil {
+		return fmt.Errorf("XDP firewall ban map is unavailable")
+	}
 	nm := ebpfmonitors.NewNetworkMonitor(mh.ctx, mh.cancel, *nc, mh.bp, func(message string, isNewBan bool) {
 		ip := ipPattern.FindString(message)
 		event := protocol.AlertEvent{
@@ -201,7 +212,7 @@ func (mh *monitorHub) RunNetworkMonitor(nc *config.EbpfNetworkAntireconConfig) e
 				Message: fmt.Sprintf("ip_ban -> %s is banned", ip),
 			})
 		}
-	})
+	}, mh.cfg.IPWhiteList, banMap)
 	return nm.Run()
 }
 

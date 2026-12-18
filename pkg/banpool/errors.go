@@ -16,4 +16,5 @@ var (
 	ErrReservedIPv4Address   = errors.New("reserved ipv4 address")
 	ErrCantBanIP             = errors.New("cant ban ip")
 	ErrCantUnbanIP           = errors.New("cant unban ip")
+	ErrEngineNotFound        = errors.New("firewall engine not found")
 )

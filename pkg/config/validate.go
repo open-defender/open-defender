@@ -37,7 +37,7 @@ func DurationFromSeconds(seconds uint64) (time.Duration, error) {
 var (
 	validModes           = []string{modeDisabled, "logger", modeBlocker}
 	validEngines         = []string{engineSyslog, "journal", "docker"}
-	validFirewallEngines = []string{"iptables", "nftables", "firewalld"}
+	validFirewallEngines = []string{"iptables", "nftables", "firewalld", "xdp"}
 	firewallChainName    = regexp.MustCompile("^[A-Za-z0-9_][A-Za-z0-9_./-]*$")
 	journalUnitSelector  = regexp.MustCompile("^[A-Za-z0-9_.:@\\\\*?\\[\\]!^-]+$")
 )
@@ -73,7 +73,7 @@ func (c *Config) Validate() []error {
 	if !slices.Contains(validFirewallEngines, c.FirewallEngine) {
 		problems = append(problems, fmt.Errorf("firewall_engine: %w: %q, expected one of: %s", ErrInvalidValue, c.FirewallEngine, strings.Join(validFirewallEngines, ", ")))
 	}
-	if c.FirewallChains != nil && len(c.FirewallChains) == 0 {
+	if c.FirewallEngine != "xdp" && c.FirewallChains != nil && len(c.FirewallChains) == 0 {
 		problems = append(problems, fmt.Errorf("firewall_chains: %w", ErrEmptyValue))
 	}
 	for _, chain := range c.FirewallChains {

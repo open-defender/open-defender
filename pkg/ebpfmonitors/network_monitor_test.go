@@ -12,9 +12,27 @@ import (
 
 	"open-defender/pkg/banpool/mocks"
 	"open-defender/pkg/config"
+	gobpfs "open-defender/pkg/ebpfmonitors/gobpfs"
 
 	"go.uber.org/mock/gomock"
 )
+
+func TestNetworkProgramHasBanMapAndScanSwitch(t *testing.T) {
+	spec, err := gobpfs.LoadNetworkMonitor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := spec.Maps["banned_ips"]
+	if m == nil || m.KeySize != 4 || m.ValueSize != 1 || m.MaxEntries != 65536 {
+		t.Fatalf("unexpected ban map: %+v", m)
+	}
+	if spec.Variables["collect_scan_events"] == nil {
+		t.Fatal("missing scan event switch")
+	}
+	if err := spec.Variables["collect_scan_events"].Set(uint32(0)); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func newNetworkMonitor(t *testing.T, cfg config.EbpfNetworkAntireconConfig, bp *mocks.MockBanPool, logFunction func(string, bool)) *networkMonitor {
 	t.Helper()
@@ -35,7 +53,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 func TestNewNetworkMonitor(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	nm := NewNetworkMonitor(ctx, cancel, config.EbpfNetworkAntireconConfig{}, nil, func(string, bool) {})
+	nm := NewNetworkMonitor(ctx, cancel, config.EbpfNetworkAntireconConfig{}, nil, func(string, bool) {}, nil)
 	if nm == nil {
 		t.Fatal("NewNetworkMonitor() returned nil")
 	}
@@ -88,6 +106,14 @@ func TestPortsToSet(t *testing.T) {
 }
 
 func TestReport(t *testing.T) {
+	t.Run("whitelisted IP is neither banned nor reported", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		bp := mocks.NewMockBanPool(ctrl)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		nm := NewNetworkMonitor(ctx, cancel, config.EbpfNetworkAntireconConfig{Mode: "blocker", BanSeconds: 60}, bp, func(string, bool) { t.Error("whitelisted IP was reported") }, []string{"::ffff:1.2.3.4"}).(*networkMonitor)
+		nm.report("1.2.3.4", "scan")
+	})
 	t.Run("logger does not ban", func(t *testing.T) {
 		var gotMessage string
 		logFunction := func(message string, isNewBan bool) {
