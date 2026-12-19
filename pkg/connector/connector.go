@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	agentVersion     = "v1.7.1"
+	agentVersion     = "v1.7.2"
 	keyBits          = 2048
 	dialTimeout      = 15 * time.Second
 	handshakeTimeout = 30 * time.Second

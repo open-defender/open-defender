@@ -17,6 +17,32 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+func TestNetworkWhitelistBitmap(t *testing.T) {
+	spec, err := gobpfs.LoadNetworkMonitor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := spec.Variables[gobpfs.NetworkMonitorVarWhitelistPorts]
+	if v == nil || v.Size() != 8192 {
+		t.Fatal("missing or invalid port bitmap")
+	}
+	for _, ports := range []portSet{{0: {}, 7: {}, 8: {}, 443: {}, 65535: {}}, {}} {
+		if err := v.Set(ports.bitmap()); err != nil {
+			t.Fatal(err)
+		}
+		var bits [8192]byte
+		if err := v.Get(&bits); err != nil {
+			t.Fatal(err)
+		}
+		for port := range 65536 {
+			_, want := ports[uint16(port)]
+			if got := bits[port/8]&(1<<(port%8)) != 0; got != want {
+				t.Fatalf("port %d: allowed=%v, want %v", port, got, want)
+			}
+		}
+	}
+}
+
 func TestNetworkProgramHasBanMapAndScanSwitch(t *testing.T) {
 	spec, err := gobpfs.LoadNetworkMonitor()
 	if err != nil {

@@ -138,15 +138,78 @@ func TestNamespacePublicationOrder(t *testing.T) {
 		t.Fatalf("unsafe removal: %v", ops)
 	}
 }
-func TestNamespaceRuleFailureRemainsUnknown(t *testing.T) {
+func TestNamespaceRuleFailureRetriesOnNextScan(t *testing.T) {
 	var ops []string
+	users, namespaces := commandMapFake{"users", &ops, true}, commandMapFake{"namespaces", &ops, false}
+	state := namespaceForTest(t)
+	other := namespaceForTest(t)
+	other.users = nil
+	current := map[uint32]*commandNamespace{99: state, 100: other}
+	if err := activateCommandNamespaces(users, namespaces, current, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if state.active || !other.active || len(ops) != 2 {
+		t.Fatalf("activation failure was not isolated: %v", ops)
+	}
+	if _, ok := nextCommandActivation(current); ok {
+		t.Fatal("failed activation would immediately rearm timer")
+	}
+	ops = nil
+	users.fail = false
+	if err := activateCommandNamespaces(users, namespaces, current, time.Now()); err != nil || len(ops) != 0 {
+		t.Fatalf("retried before scan: %v %v", ops, err)
+	}
+	desired := map[uint32]*commandNamespace{99: namespaceForTest(t), 100: namespaceForTest(t)}
+	if err := syncCommandNamespaces(users, namespaces, current, desired); err != nil {
+		t.Fatal(err)
+	}
+	if !state.active || !other.active || !reflect.DeepEqual(ops, []string{"users update", "namespaces update"}) {
+		t.Fatalf("unexpected retry: %v", ops)
+	}
+}
+
+type partialUserMap struct {
+	commandMapFake
+}
+
+func (m partialUserMap) Update(key, value interface{}, flags ebpf.MapUpdateFlags) error {
+	m.fail = key.(userKey).HostUID == 101001
+	return m.commandMapFake.Update(key, value, flags)
+}
+
+func TestPartialUserCleanupRetriesBeforeReleasingNamespace(t *testing.T) {
+	var ops []string
+	users := partialUserMap{commandMapFake{"users", &ops, true}}
+	namespaces := commandMapFake{"namespaces", &ops, false}
+	state := namespaceForTest(t)
+	state.users = append(state.users, userKey{99, 101001})
+	current := map[uint32]*commandNamespace{99: state}
+	if err := activateCommandNamespaces(users, namespaces, current, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if state.active || !reflect.DeepEqual(ops, []string{"users update", "users update", "users delete"}) {
+		t.Fatalf("unexpected rollback: %v", ops)
+	}
+	if err := syncCommandNamespaces(users, namespaces, current, nil); err != nil || current[99] != state {
+		t.Fatalf("lost namespace before cleanup: %v", err)
+	}
+	users.fail = false
+	ops = nil
+	if err := syncCommandNamespaces(users, namespaces, current, nil); err != nil || len(current) != 0 || len(ops) == 0 {
+		t.Fatalf("failed to retry cleanup: %v %v", ops, err)
+	}
+}
+
+func TestNamespacePublicationFailureRollsBackUsers(t *testing.T) {
+	var ops []string
+	users, namespaces := commandMapFake{"users", &ops, false}, commandMapFake{"namespaces", &ops, true}
 	current := map[uint32]*commandNamespace{}
 	desired := map[uint32]*commandNamespace{99: namespaceForTest(t)}
-	if err := syncCommandNamespaces(commandMapFake{"users", &ops, true}, commandMapFake{"namespaces", &ops, false}, current, desired); err == nil {
-		t.Fatal("expected error")
+	if err := syncCommandNamespaces(users, namespaces, current, desired); err != nil {
+		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(ops, []string{"users update"}) || len(current) != 1 || len(desired) != 0 || current[99].active {
-		t.Fatalf("published incomplete rules: %v", ops)
+	if current[99].active || !reflect.DeepEqual(ops, []string{"users update", "namespaces update", "users delete"}) {
+		t.Fatalf("incomplete rollback: %v", ops)
 	}
 }
 func TestNamespaceRemovalFailurePreservesPin(t *testing.T) {
