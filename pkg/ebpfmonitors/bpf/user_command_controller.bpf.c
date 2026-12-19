@@ -48,6 +48,7 @@ struct exec_event {
 
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(map_flags, BPF_F_NO_PREALLOC);
     __uint(max_entries, 131072);
     __type(key, struct user_key);
     __type(value, __u8);
@@ -55,6 +56,7 @@ struct {
 
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(map_flags, BPF_F_NO_PREALLOC);
     __uint(max_entries, 131072);
     __type(key, __u32);
     __type(value, struct namespace_policy);
@@ -63,6 +65,7 @@ struct {
 // A separate gate is necessary for containers sharing the host user namespace.
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(map_flags, BPF_F_NO_PREALLOC);
     __uint(max_entries, 131072);
     __type(key, __u32);
     __type(value, struct namespace_policy);
