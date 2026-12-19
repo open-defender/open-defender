@@ -56,11 +56,13 @@ var commandNamespaceGeneration atomic.Uint64
 type userKey struct{ UserNS, HostUID uint32 }
 
 type commandNamespace struct {
-	handle  *os.File
-	root    uint32
-	users   []userKey
-	readyAt time.Time
-	active  bool
+	handle       *os.File
+	root         uint32
+	users        []userKey
+	readyAt      time.Time
+	active       bool
+	retryOnScan  bool
+	needsCleanup bool
 }
 
 type commandRuleMap interface {
@@ -356,16 +358,21 @@ func closeNamespaces(states map[uint32]*commandNamespace) {
 func syncCommandNamespaces(users, namespaces commandRuleMap, current, desired map[uint32]*commandNamespace) error {
 	for ns, state := range current {
 		if _, exists := desired[ns]; exists {
+			state.retryOnScan = false
 			continue
 		}
 		if state.active {
 			if err := namespaces.Delete(ns); err != nil && !errors.Is(err, ebpf.ErrKeyNotExist) {
 				return err
 			}
-			for _, key := range state.users {
-				if err := users.Delete(key); err != nil && !errors.Is(err, ebpf.ErrKeyNotExist) {
+		}
+		if state.active || state.needsCleanup {
+			if err := deleteCommandUsers(users, state.users); err != nil {
+				if state.active {
 					return err
 				}
+				log.Printf("user_command_controller namespace %d cleanup failed, retrying on next scan: %v", ns, err)
+				continue
 			}
 		}
 		_ = state.handle.Close()
@@ -386,31 +393,60 @@ func syncCommandNamespaces(users, namespaces commandRuleMap, current, desired ma
 
 func activateCommandNamespaces(users, namespaces commandRuleMap, current map[uint32]*commandNamespace, now time.Time) error {
 	for ns, state := range current {
-		if state.active || now.Before(state.readyAt) {
+		if state.active || state.retryOnScan || now.Before(state.readyAt) {
 			continue
-		}
-		for _, key := range state.users {
-			if err := users.Update(key, uint8(1), ebpf.UpdateAny); err != nil {
-				return err
-			}
 		}
 		generation := commandNamespaceGeneration.Add(1)
 		if generation == 0 {
 			return fmt.Errorf("namespace generation exhausted")
 		}
-		if err := namespaces.Update(ns, namespacePolicy{RootUID: state.root, Generation: generation}, ebpf.UpdateAny); err != nil {
-			return err
+		if err := publishCommandNamespace(users, namespaces, ns, state, generation); err != nil {
+			state.retryOnScan = true
+			log.Printf("user_command_controller namespace %d activation failed, retrying on next scan: %v", ns, err)
+			continue
 		}
 		state.active = true
 	}
 	return nil
 }
 
+func publishCommandNamespace(users, namespaces commandRuleMap, ns uint32, state *commandNamespace, generation uint64) error {
+	written := 0
+	var err error
+	for _, key := range state.users {
+		if err = users.Update(key, uint8(1), ebpf.UpdateAny); err != nil {
+			err = fmt.Errorf("user %d: %w", key.HostUID, err)
+			break
+		}
+		written++
+	}
+	if err == nil {
+		err = namespaces.Update(ns, namespacePolicy{RootUID: state.root, Generation: generation}, ebpf.UpdateAny)
+	}
+	if err != nil {
+		if cleanupErr := deleteCommandUsers(users, state.users[:written]); cleanupErr != nil {
+			state.needsCleanup = true
+			return errors.Join(err, cleanupErr)
+		}
+	}
+	return err
+}
+
+func deleteCommandUsers(users commandRuleMap, keys []userKey) error {
+	var result error
+	for _, key := range keys {
+		if err := users.Delete(key); err != nil && !errors.Is(err, ebpf.ErrKeyNotExist) {
+			result = errors.Join(result, err)
+		}
+	}
+	return result
+}
+
 func nextCommandActivation(groups ...map[uint32]*commandNamespace) (time.Time, bool) {
 	var earliest time.Time
 	for _, current := range groups {
 		for _, state := range current {
-			if !state.active && (earliest.IsZero() || state.readyAt.Before(earliest)) {
+			if !state.active && !state.retryOnScan && (earliest.IsZero() || state.readyAt.Before(earliest)) {
 				earliest = state.readyAt
 			}
 		}
