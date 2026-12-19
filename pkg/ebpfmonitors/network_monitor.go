@@ -69,6 +69,8 @@ func NewNetworkMonitor(ctx context.Context, cancel context.CancelFunc, cfg confi
 
 type portSet map[uint16]struct{}
 
+var networkInterfaces = net.Interfaces
+
 func (nm *networkMonitor) Run() error {
 	if nm.cfg.Mode == "disabled" && nm.xdpBans == nil {
 		return nil
@@ -112,7 +114,7 @@ func (nm *networkMonitor) Run() error {
 	}
 	defer objs.Close()
 
-	ifaces, err := net.Interfaces()
+	ifaces, err := networkInterfaces()
 	if err != nil {
 		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantAttachProgram, err)
 	}
@@ -158,10 +160,10 @@ func (nm *networkMonitor) Run() error {
 			}
 		}
 	}()
-	if attachErr != nil {
-		return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantAttachProgram, attachErr)
-	}
 	if nm.xdpBans != nil && len(xdpLinks) == 0 {
+		if attachErr != nil {
+			return fmt.Errorf("ebpfmonitors.Run() -> %w: no interfaces attached: %v", ErrCantAttachProgram, attachErr)
+		}
 		return fmt.Errorf("ebpfmonitors.Run() -> %w: no interfaces attached", ErrCantAttachProgram)
 	}
 	if nm.cfg.Mode == "disabled" {

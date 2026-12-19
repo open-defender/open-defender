@@ -16,9 +16,71 @@ import (
 	"open-defender/pkg/config"
 	gobpfs "open-defender/pkg/ebpfmonitors/gobpfs"
 
+	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/ringbuf"
 	"github.com/cilium/ebpf/rlimit"
 )
+
+func TestXDPFirewallPartialAttachmentIntegration(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("loading eBPF requires root")
+	}
+	_ = rlimit.RemoveMemlock()
+	banMap, err := ebpf.NewMap(&ebpf.MapSpec{Name: "banned_ips", Type: ebpf.Hash, KeySize: 4, ValueSize: 1, MaxEntries: 65536})
+	if err != nil {
+		t.Fatalf("create ban map: %v", err)
+	}
+	defer banMap.Close()
+	loopback, err := net.InterfaceByName("lo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := net.Interface{Index: 2147483647, Name: "missing-test-interface", Flags: net.FlagUp}
+	original := networkInterfaces
+	t.Cleanup(func() { networkInterfaces = original })
+	for _, tc := range []struct {
+		name       string
+		interfaces []net.Interface
+		wantError  bool
+	}{
+		{"one failed, one attached", []net.Interface{missing, *loopback}, false},
+		{"none attached", []net.Interface{missing}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			networkInterfaces = func() ([]net.Interface, error) { return tc.interfaces, nil }
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			monitor := NewNetworkMonitor(ctx, cancel, config.EbpfNetworkAntireconConfig{Mode: "disabled"}, nil, func(string, bool) {}, nil, banMap)
+			result := make(chan error, 1)
+			go func() { result <- monitor.Run() }()
+			if tc.wantError {
+				select {
+				case err := <-result:
+					if !errors.Is(err, ErrCantAttachProgram) || !strings.Contains(err.Error(), "missing-test-interface") {
+						t.Fatalf("Run error = %v", err)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("Run did not report failure")
+				}
+				return
+			}
+			select {
+			case err := <-result:
+				t.Fatalf("Run stopped despite an attached interface: %v", err)
+			case <-time.After(300 * time.Millisecond):
+			}
+			cancel()
+			select {
+			case err := <-result:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("Run did not stop after cancellation")
+			}
+		})
+	}
+}
 
 func TestXDPBanFilteringIntegration(t *testing.T) {
 	if os.Geteuid() != 0 {
