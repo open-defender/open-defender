@@ -20,6 +20,7 @@ const (
 	NetworkMonitorMapEvents             = "events"
 	NetworkMonitorProgXdpNetworkMonitor = "xdp_network_monitor"
 	NetworkMonitorVarCollectScanEvents  = "collect_scan_events"
+	NetworkMonitorVarWhitelistPorts     = "whitelist_ports"
 )
 
 // LoadNetworkMonitor returns the embedded CollectionSpec for NetworkMonitor.
@@ -80,6 +81,7 @@ type NetworkMonitorMapSpecs struct {
 // It can be passed ebpf.CollectionSpec.Assign.
 type NetworkMonitorVariableSpecs struct {
 	CollectScanEvents *ebpf.VariableSpec `ebpf:"collect_scan_events"`
+	WhitelistPorts    *ebpf.VariableSpec `ebpf:"whitelist_ports"`
 }
 
 // NetworkMonitorObjects contains all objects after they have been loaded into the kernel.
@@ -118,6 +120,7 @@ func (m *NetworkMonitorMaps) Close() error {
 // It can be passed to LoadNetworkMonitorObjects or ebpf.CollectionSpec.LoadAndAssign.
 type NetworkMonitorVariables struct {
 	CollectScanEvents *ebpf.Variable `ebpf:"collect_scan_events"`
+	WhitelistPorts    *ebpf.Variable `ebpf:"whitelist_ports"`
 }
 
 // NetworkMonitorPrograms contains all programs after they have been loaded into the kernel.

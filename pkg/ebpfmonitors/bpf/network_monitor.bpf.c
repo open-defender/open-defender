@@ -23,7 +23,6 @@ struct {
     __uint(max_entries, 256 * 1024);
 } events SEC(".maps");
 
-/* Keys use the same host-order IPv4 representation as event.saddr. */
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 65536);
@@ -32,6 +31,7 @@ struct {
 } banned_ips SEC(".maps");
 
 const volatile __u32 collect_scan_events = 1;
+const volatile __u8 whitelist_ports[65536 / 8] = {};
 
 SEC("xdp")
 int xdp_network_monitor(struct xdp_md *ctx)
@@ -82,12 +82,16 @@ int xdp_network_monitor(struct xdp_md *ctx)
     if (!(tcp->syn && !tcp->ack))
         return XDP_PASS;
 
+    __u16 dport = bpf_ntohs(tcp->dest);
+    if (whitelist_ports[dport >> 3] & (1U << (dport & 7)))
+        return XDP_PASS;
+
     struct event *e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
     if (!e)
         return XDP_PASS;
 
     e->saddr = saddr;
-    e->dport = bpf_ntohs(tcp->dest);
+    e->dport = dport;
 
     bpf_ringbuf_submit(e, 0);
     return XDP_PASS;

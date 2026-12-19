@@ -69,6 +69,14 @@ func NewNetworkMonitor(ctx context.Context, cancel context.CancelFunc, cfg confi
 
 type portSet map[uint16]struct{}
 
+func (ports portSet) bitmap() [65536 / 8]byte {
+	var bits [65536 / 8]byte
+	for port := range ports {
+		bits[port>>3] |= 1 << (port & 7)
+	}
+	return bits
+}
+
 var networkInterfaces = net.Interfaces
 
 func (nm *networkMonitor) Run() error {
@@ -104,6 +112,8 @@ func (nm *networkMonitor) Run() error {
 		if err := spec.Variables["collect_scan_events"].Set(uint32(0)); err != nil {
 			return fmt.Errorf("ebpfmonitors.Run() -> %w: %v", ErrCantLoadObjects, err)
 		}
+	} else if err := spec.Variables[ebpfmonitors.NetworkMonitorVarWhitelistPorts].Set(whitelist.bitmap()); err != nil {
+		return fmt.Errorf("network_antirecon.whitelist_ports: %w: %v", ErrCantLoadObjects, err)
 	}
 	opts := &ebpf.CollectionOptions{}
 	if nm.xdpBans != nil {
@@ -213,7 +223,7 @@ func (nm *networkMonitor) Run() error {
 		if _, allowed := nm.ipWhitelist[ipString(event.SrcIP)]; allowed {
 			continue
 		}
-		if _, banned := whitelist[event.DestPort]; banned {
+		if _, allowed := whitelist[event.DestPort]; allowed {
 			continue
 		}
 		if _, listed := blacklist[event.DestPort]; listed {

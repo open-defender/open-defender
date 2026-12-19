@@ -163,6 +163,60 @@ func TestXDPBanFilteringIntegration(t *testing.T) {
 	}
 }
 
+func TestXDPWhitelistIntegration(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("loading eBPF requires root")
+	}
+	_ = rlimit.RemoveMemlock()
+	spec, err := gobpfs.LoadNetworkMonitor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ports := portSet{0: {}, 443: {}, 65535: {}}
+	if err := spec.Variables[gobpfs.NetworkMonitorVarWhitelistPorts].Set(ports.bitmap()); err != nil {
+		t.Fatal(err)
+	}
+	var objs gobpfs.NetworkMonitorObjects
+	if err := spec.LoadAndAssign(&objs, nil); err != nil {
+		t.Fatal(err)
+	}
+	defer objs.Close()
+	reader, err := ringbuf.NewReader(objs.Events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	const ip = uint32(0xc0000201)
+	packet := make([]byte, 64)
+	binary.BigEndian.PutUint16(packet[12:14], 0x0800)
+	packet[14], packet[23], packet[47] = 0x45, 6, 0x02 // IPv4 TCP SYN
+	binary.BigEndian.PutUint32(packet[26:30], ip)
+	send := func(port uint16, want uint32) {
+		t.Helper()
+		binary.BigEndian.PutUint16(packet[36:38], port)
+		if got, _, err := objs.XdpNetworkMonitor.Test(packet); err != nil || got != want {
+			t.Fatalf("port %d: XDP result=%d, want %d, err=%v", port, got, want, err)
+		}
+	}
+	for port := range ports {
+		send(port, 2) // XDP_PASS
+	}
+	const unlisted = 0xbb01 // 443 with bytes reversed
+	send(unlisted, 2)
+	reader.SetDeadline(time.Now().Add(time.Second))
+	record, err := reader.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if event, ok := parseEvent(record.RawSample); !ok || event.DestPort != unlisted || event.SrcIP != ip {
+		t.Fatalf("unexpected first event: %+v", event)
+	}
+	if err := objs.BannedIps.Put(ip, uint8(1)); err != nil {
+		t.Fatal(err)
+	}
+	send(443, 1) // XDP_DROP takes priority over the whitelist.
+}
+
 func closedLoopbackPort(t *testing.T) int {
 	t.Helper()
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
