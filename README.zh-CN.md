@@ -10,8 +10,8 @@
 ![eBPF](https://img.shields.io/badge/runtime-eBPF-orange)
 ![EDR](https://img.shields.io/badge/security-EDR-blue)
 ![Standalone](https://img.shields.io/badge/deployment-standalone-brightgreen)
-![RAM](https://img.shields.io/badge/RAM-~50%20MiB-brightgreen)
-![CPU](https://img.shields.io/badge/CPU-~0.1%25%20avg-brightgreen)
+[![IP-1000 blocker RAM](https://img.shields.io/badge/IP--1000%20blocker%20RAM-50.79%20MiB-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
+[![IP-1000 blocker CPU](https://img.shields.io/badge/IP--1000%20blocker%20CPU-5.67%25%20of%20one%20core-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
 [![Govulncheck](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml)
 [![Gosec](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml)
 
@@ -32,13 +32,18 @@ Open Defender 是一款面向 Linux 服务器的免费开源安全代理，可�
 
 ## 资源使用效率
 
-启用所有监控模块并连续运行 30 天后的资源使用情况：
+IP-1000 基准测试启用了 Open Defender 的全部监控模块，并使用 generic XDP。测试在配有 1 个 vCPU 的 Ubuntu 24.04 虚拟机上进行，每种模式在包含 1,000 个网络来源的固定负载下运行一次，测量时间为 15 分钟。
 
-- 内存占用：49.5 MiB
-- 峰值内存占用：84 MiB
-- 平均 CPU 占用：约为单个 CPU 核心的 0.1%
+负载生成器按计划每秒产生 1,000 条合成日志、10 次 TCP 连接尝试和 10 次命令启动。每类事件中有 10% 被标记为模拟攻击或策略违规，包括 Web 侦察，针对 SSH、Web 应用和数据库的暴力破解，网络侦察，以及尝试启动测试策略禁止的命令。
 
-测量涵盖代理及其子进程。实际资源用量取决于配置和工作负载。
+| 模式 | 平均 CPU 占用率（单核百分比） | 平均内存占用（MiB） |
+| --- | ---: | ---: |
+| `logger` | 1.30 | 50.59 |
+| `blocker` | 5.67 | 50.79 |
+
+内存按服务所属的 cgroup 统计，包含缓存。实际资源占用取决于配置和工作负载。
+
+[Open Defender 基准测试仓库](https://github.com/open-defender/open-defender-benchmarks) · [IP-1000 报告及 CSV 数据](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
 
 ## 开发计划
 

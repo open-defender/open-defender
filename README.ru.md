@@ -10,8 +10,8 @@
 ![eBPF](https://img.shields.io/badge/runtime-eBPF-orange)
 ![EDR](https://img.shields.io/badge/security-EDR-blue)
 ![Standalone](https://img.shields.io/badge/deployment-standalone-brightgreen)
-![RAM](https://img.shields.io/badge/RAM-~50%20MiB-brightgreen)
-![CPU](https://img.shields.io/badge/CPU-~0.1%25%20avg-brightgreen)
+[![IP-1000 blocker RAM](https://img.shields.io/badge/IP--1000%20blocker%20RAM-50.79%20MiB-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
+[![IP-1000 blocker CPU](https://img.shields.io/badge/IP--1000%20blocker%20CPU-5.67%25%20of%20one%20core-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
 [![Govulncheck](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml)
 [![Gosec](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml)
 
@@ -32,13 +32,18 @@ Open Defender - бесплатный автономный агент с откр
 
 ## Потребление ресурсов
 
-Потребление ресурсов после 30 дней непрерывной работы со всеми включёнными мониторами:
+В серии IP-1000 Open Defender работал со всеми включёнными мониторами и generic XDP. Для каждого режима выполнили один 15-минутный прогон с фиксированной нагрузкой от 1 000 сетевых источников на виртуальной машине с Ubuntu 24.04 и одним vCPU.
 
-- Использование памяти: 49,5 МиБ
-- Пиковое использование памяти: 84 МиБ
-- Средняя загрузка процессора: около 0,1% одного ядра
+Генератор по расписанию подавал 1 000 синтетических строк журналов, 10 попыток TCP-подключения и 10 запусков команд в секунду. В каждом потоке 10% событий имитировали атаки или нарушения политики. В сценарий входили веб-разведка, перебор паролей к SSH, веб-приложениям и базам данных, сетевая разведка и запуск команд, запрещённых политикой стенда.
 
-Измерения учитывают агент и его дочерние процессы. Фактическое потребление ресурсов зависит от конфигурации и нагрузки.
+| Режим | Средняя загрузка CPU, % одного ядра | Среднее потребление памяти, МиБ |
+| --- | ---: | ---: |
+| `logger` | 1,30 | 50,59 |
+| `blocker` | 5,67 | 50,79 |
+
+Память измеряли по cgroup службы с учётом кэша. Потребление ресурсов зависит от конфигурации и нагрузки.
+
+[Репозиторий бенчмарков Open Defender](https://github.com/open-defender/open-defender-benchmarks) · [Отчёт IP-1000 и CSV](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
 
 ## Планы развития
 

@@ -10,8 +10,8 @@
 ![eBPF](https://img.shields.io/badge/runtime-eBPF-orange)
 ![EDR](https://img.shields.io/badge/security-EDR-blue)
 ![Standalone](https://img.shields.io/badge/deployment-standalone-brightgreen)
-![RAM](https://img.shields.io/badge/RAM-~50%20MiB-brightgreen)
-![CPU](https://img.shields.io/badge/CPU-~0.1%25%20avg-brightgreen)
+[![IP-1000 blocker RAM](https://img.shields.io/badge/IP--1000%20blocker%20RAM-50.79%20MiB-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
+[![IP-1000 blocker CPU](https://img.shields.io/badge/IP--1000%20blocker%20CPU-5.67%25%20of%20one%20core-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
 [![Govulncheck](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml)
 [![Gosec](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml)
 
@@ -32,13 +32,18 @@ The agent can send events from multiple servers to [Light Defender Dashboard](ht
 
 ## Resource Efficiency
 
-Resource usage after 30 days of continuous operation with all monitors enabled:
+The IP-1000 benchmark measured Open Defender with all monitors enabled and generic XDP. Each mode ran once for 15 minutes under a fixed load with 1,000 network sources on an Ubuntu 24.04 VM with one vCPU.
 
-- Memory usage: 49.5 MiB
-- Peak memory usage: 84 MiB
-- Average CPU usage: approximately 0.1% of a single CPU core
+The generator scheduled 1,000 synthetic log lines, 10 TCP connection attempts, and 10 command launches per second. It marked 10% of each stream to simulate attacks or policy violations. The workload included web reconnaissance, brute-force attempts against SSH, web applications and databases, network reconnaissance, and attempts to run commands prohibited by the test policy.
 
-Measurements include the agent and its child processes. Actual resource usage depends on configuration and workload.
+| Mode | Average CPU (% of one core) | Average memory (MiB) |
+| --- | ---: | ---: |
+| `logger` | 1.30 | 50.59 |
+| `blocker` | 5.67 | 50.79 |
+
+Memory is measured for the service cgroup and includes cache. Resource usage varies with configuration and workload.
+
+[Open Defender Benchmarks](https://github.com/open-defender/open-defender-benchmarks) · [IP-1000 report and CSV](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
 
 ## Roadmap
 
