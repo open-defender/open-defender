@@ -43,7 +43,8 @@ Open Defender - бесплатный автономный агент с откр
 
 Память измеряли по cgroup службы с учётом кэша. Потребление ресурсов зависит от конфигурации и нагрузки.
 
-[Репозиторий бенчмарков Open Defender](https://github.com/open-defender/open-defender-benchmarks) · [Отчёт IP-1000 и CSV](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
+- [Репозиторий бенчмарков Open Defender](https://github.com/open-defender/open-defender-benchmarks)
+- [Отчёт IP-1000 и CSV](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
 
 ## Планы развития
 

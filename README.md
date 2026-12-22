@@ -43,7 +43,8 @@ The generator scheduled 1,000 synthetic log lines, 10 TCP connection attempts, a
 
 Memory is measured for the service cgroup and includes cache. Resource usage varies with configuration and workload.
 
-[Open Defender Benchmarks](https://github.com/open-defender/open-defender-benchmarks) · [IP-1000 report and CSV](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
+- [Open Defender Benchmarks](https://github.com/open-defender/open-defender-benchmarks)
+- [IP-1000 report and CSV](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
 
 ## Roadmap
 

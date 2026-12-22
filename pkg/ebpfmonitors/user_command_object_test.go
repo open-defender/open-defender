@@ -10,6 +10,7 @@ import (
 
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/asm"
+	"golang.org/x/sys/unix"
 )
 
 func TestEmbeddedCommandObject(t *testing.T) {
@@ -21,6 +22,11 @@ func TestEmbeddedCommandObject(t *testing.T) {
 		m := spec.Maps[name]
 		if m == nil || m.KeySize != want[0] || m.ValueSize != want[1] {
 			t.Fatalf("bad map %s: %+v", name, m)
+		}
+	}
+	for _, name := range []string{"users", "namespaces", "mounts"} {
+		if flags := spec.Maps[name].Flags; flags&unix.BPF_F_NO_PREALLOC == 0 {
+			t.Errorf("map %s is missing BPF_F_NO_PREALLOC (flags %#x)", name, flags)
 		}
 	}
 	program := spec.Programs["user_command_controller"]

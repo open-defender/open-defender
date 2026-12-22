@@ -43,7 +43,8 @@ IP-1000 基准测试启用了 Open Defender 的全部监控模块，并使用 ge
 
 内存按服务所属的 cgroup 统计，包含缓存。实际资源占用取决于配置和工作负载。
 
-[Open Defender 基准测试仓库](https://github.com/open-defender/open-defender-benchmarks) · [IP-1000 报告及 CSV 数据](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
+- [Open Defender 基准测试仓库](https://github.com/open-defender/open-defender-benchmarks)
+- [IP-1000 报告及 CSV 数据](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
 
 ## 开发计划
 
