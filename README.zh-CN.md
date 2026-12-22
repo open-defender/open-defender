@@ -10,8 +10,8 @@
 ![eBPF](https://img.shields.io/badge/runtime-eBPF-orange)
 ![EDR](https://img.shields.io/badge/security-EDR-blue)
 ![Standalone](https://img.shields.io/badge/deployment-standalone-brightgreen)
-[![IP-1000 blocker RAM](https://img.shields.io/badge/IP--1000%20blocker%20RAM-50.79%20MiB-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
-[![IP-1000 blocker CPU](https://img.shields.io/badge/IP--1000%20blocker%20CPU-5.67%25%20of%20one%20core-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
+[![IP-1000 blocker RAM](https://img.shields.io/badge/IP--1000%20blocker%20RAM-24.86%20MiB-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.zh-CN.md)
+[![IP-1000 blocker CPU](https://img.shields.io/badge/IP--1000%20blocker%20CPU-6.87%25%20of%20one%20core-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.zh-CN.md)
 [![Govulncheck](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml)
 [![Gosec](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml)
 
@@ -32,19 +32,21 @@ Open Defender 是一款面向 Linux 服务器的免费开源安全代理，可�
 
 ## 资源使用效率
 
-IP-1000 基准测试启用了 Open Defender 的全部监控模块，并使用 generic XDP。测试在配有 1 个 vCPU 的 Ubuntu 24.04 虚拟机上进行，每种模式在包含 1,000 个网络来源的固定负载下运行一次，测量时间为 15 分钟。
+2026 年 12 月 22 日的 IP-1000 基准测试启用了 Open Defender 1.7.3 的全部监控模块，并使用 generic XDP。测试在配有 1 个 vCPU 的 Ubuntu 24.04 虚拟机上进行，每种模式在包含 1,000 个网络来源的固定负载下运行一次，测量时间为 15 分钟。
 
 负载生成器按计划每秒产生 1,000 条合成日志、10 次 TCP 连接尝试和 10 次命令启动。每类事件中有 10% 被标记为模拟攻击或策略违规，包括 Web 侦察，针对 SSH、Web 应用和数据库的暴力破解，网络侦察，以及尝试启动测试策略禁止的命令。
 
 | 模式 | 平均 CPU 占用率（单核百分比） | 平均内存占用（MiB） |
 | --- | ---: | ---: |
-| `logger` | 1.30 | 50.59 |
-| `blocker` | 5.67 | 50.79 |
+| `logger` | 1.44 | 24.23 |
+| `blocker` | 6.87 | 24.86 |
 
 内存按服务所属的 cgroup 统计，包含缓存。实际资源占用取决于配置和工作负载。
 
+与 12 月 19 日的测试相比，blocker 模式的内存占用下降了 51%。网络阻断延迟的中位数维持在约 25 毫秒，p95 从约 37 毫秒升至 98 毫秒。两次测试的宿主机和并行工作进程配置不同。
+
 - [Open Defender 基准测试仓库](https://github.com/open-defender/open-defender-benchmarks)
-- [IP-1000 报告及 CSV 数据](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
+- [IP-1000 报告及 CSV 数据](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.zh-CN.md)
 
 ## 开发计划
 

@@ -10,8 +10,8 @@
 ![eBPF](https://img.shields.io/badge/runtime-eBPF-orange)
 ![EDR](https://img.shields.io/badge/security-EDR-blue)
 ![Standalone](https://img.shields.io/badge/deployment-standalone-brightgreen)
-[![IP-1000 blocker RAM](https://img.shields.io/badge/IP--1000%20blocker%20RAM-50.79%20MiB-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
-[![IP-1000 blocker CPU](https://img.shields.io/badge/IP--1000%20blocker%20CPU-5.67%25%20of%20one%20core-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
+[![IP-1000 blocker RAM](https://img.shields.io/badge/IP--1000%20blocker%20RAM-24.86%20MiB-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.ru.md)
+[![IP-1000 blocker CPU](https://img.shields.io/badge/IP--1000%20blocker%20CPU-6.87%25%20of%20one%20core-brightgreen)](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.ru.md)
 [![Govulncheck](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml)
 [![Gosec](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml)
 
@@ -32,19 +32,21 @@ Open Defender - бесплатный автономный агент с откр
 
 ## Потребление ресурсов
 
-В серии IP-1000 Open Defender работал со всеми включёнными мониторами и generic XDP. Для каждого режима выполнили один 15-минутный прогон с фиксированной нагрузкой от 1 000 сетевых источников на виртуальной машине с Ubuntu 24.04 и одним vCPU.
+В серии IP-1000 от 22 декабря 2026 года Open Defender 1.7.3 работал со всеми включёнными мониторами и generic XDP. Для каждого режима выполнили один 15-минутный прогон с фиксированной нагрузкой от 1 000 сетевых источников на виртуальной машине с Ubuntu 24.04 и одним vCPU.
 
 Генератор по расписанию подавал 1 000 синтетических строк журналов, 10 попыток TCP-подключения и 10 запусков команд в секунду. В каждом потоке 10% событий имитировали атаки или нарушения политики. В сценарий входили веб-разведка, перебор паролей к SSH, веб-приложениям и базам данных, сетевая разведка и запуск команд, запрещённых политикой стенда.
 
 | Режим | Средняя загрузка CPU, % одного ядра | Среднее потребление памяти, МиБ |
 | --- | ---: | ---: |
-| `logger` | 1,30 | 50,59 |
-| `blocker` | 5,67 | 50,79 |
+| `logger` | 1,44 | 24,23 |
+| `blocker` | 6,87 | 24,86 |
 
 Память измеряли по cgroup службы с учётом кэша. Потребление ресурсов зависит от конфигурации и нагрузки.
 
+По сравнению с прогоном 19 декабря потребление памяти в режиме blocker снизилось на 51%. Медиана задержки сетевой блокировки осталась около 25 мс, а p95 вырос примерно с 37 до 98 мс. Прогоны различались конфигурацией хоста и числом воркеров.
+
 - [Репозиторий бенчмарков Open Defender](https://github.com/open-defender/open-defender-benchmarks)
-- [Отчёт IP-1000 и CSV](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.md)
+- [Отчёт IP-1000 и CSV](https://github.com/open-defender/open-defender-benchmarks/blob/main/docs/results/ip-1000/README.ru.md)
 
 ## Планы развития
 
