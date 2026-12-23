@@ -3,6 +3,7 @@ package updater
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -24,6 +25,14 @@ func newUpdater(input string, svc *mocks.MockInstaller) *updater {
 		out:    io.Discard,
 		client: http.DefaultClient,
 	}
+}
+
+func binaryPathMock(t *testing.T, path string) *mocks.MockInstaller {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	svc := mocks.NewMockInstaller(ctrl)
+	svc.EXPECT().BinaryPath().Return(path).AnyTimes()
+	return svc
 }
 
 func withVersionURL(t *testing.T, url string) {
@@ -61,6 +70,41 @@ func serve(t *testing.T, status int, body string) *httptest.Server {
 	}))
 	t.Cleanup(server.Close)
 	return server
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+const abcSHA256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+func TestVerifyChecksum(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "open-defender")
+	const name = "downloaded"
+	if err := os.WriteFile(filepath.Join(filepath.Dir(target), name), []byte("abc"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	u := newUpdater("", binaryPathMock(t, target))
+	for _, expected := range []string{abcSHA256, strings.ToUpper(abcSHA256)} {
+		if err := u.verifyChecksum(name, expected); err != nil {
+			t.Errorf("verifyChecksum(%q) error = %v", expected, err)
+		}
+	}
+
+	if err := u.verifyChecksum("missing", abcSHA256); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("verifyChecksum(missing) error = %v, want os.ErrNotExist", err)
+	}
+
+	outside := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(outside, []byte("abc"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.verifyChecksum(outside, abcSHA256); err == nil {
+		t.Error("verifyChecksum accepted a file outside the installation directory")
+	}
 }
 
 func TestNew(t *testing.T) {
@@ -200,13 +244,6 @@ func TestFetchVersion(t *testing.T) {
 }
 
 func TestDownload(t *testing.T) {
-	binaryPathMock := func(t *testing.T, path string) *mocks.MockInstaller {
-		ctrl := gomock.NewController(t)
-		svc := mocks.NewMockInstaller(ctrl)
-		svc.EXPECT().BinaryPath().Return(path).AnyTimes()
-		return svc
-	}
-
 	t.Run("success", func(t *testing.T) {
 		server := serve(t, 200, "binary-bytes")
 		u := newUpdater("", binaryPathMock(t, filepath.Join(t.TempDir(), "open-defender")))
@@ -469,29 +506,6 @@ func TestSwapBinary(t *testing.T) {
 }
 
 func TestUpdate(t *testing.T) {
-	t.Run("success", func(t *testing.T) {
-		withReleaseURL(t, serve(t, 200, "fresh-binary").URL+"/%s/%s")
-		withVersionURL(t, serve(t, 200, "1.2.3").URL)
-
-		target := filepath.Join(t.TempDir(), "open-defender")
-		os.WriteFile(target, []byte("old"), 0755)
-
-		ctrl := gomock.NewController(t)
-		svc := mocks.NewMockInstaller(ctrl)
-		svc.EXPECT().BinaryPath().Return(target).AnyTimes()
-		svc.EXPECT().ServiceName().Return("open-defender").AnyTimes()
-		svc.EXPECT().Stop().Return(nil)
-		svc.EXPECT().Start().Return(nil)
-
-		u := &updater{svc: svc, in: bufio.NewReader(strings.NewReader("1.2.3\namd64\n")), out: io.Discard, client: http.DefaultClient}
-		if err := u.Update(); err != nil {
-			t.Fatalf("Update() error: %v", err)
-		}
-		if data, _ := os.ReadFile(target); string(data) != "fresh-binary" {
-			t.Errorf("target = %q", data)
-		}
-	})
-
 	t.Run("resolve version error", func(t *testing.T) {
 		withVersionURL(t, "http://127.0.0.1:0")
 		u := &updater{in: bufio.NewReader(strings.NewReader("")), out: io.Discard}
@@ -521,19 +535,86 @@ func TestUpdate(t *testing.T) {
 			t.Fatalf("error = %v, want ErrReleaseNotFound", err)
 		}
 	})
+}
 
-	t.Run("swap error", func(t *testing.T) {
-		withReleaseURL(t, serve(t, 200, "fresh").URL+"/%s/%s")
-		withVersionURL(t, serve(t, 200, "1.2.3").URL)
+func TestUpdateChecksum(t *testing.T) {
+	withVersionURL(t, serve(t, http.StatusOK, "1.2.3").URL)
+	withReleaseURL(t, "https://releases.example.invalid/%s/open-defender_%s")
 
-		ctrl := gomock.NewController(t)
-		svc := mocks.NewMockInstaller(ctrl)
-		svc.EXPECT().BinaryPath().Return(filepath.Join(t.TempDir(), "open-defender")).AnyTimes()
-		svc.EXPECT().Stop().Return(errors.New("boom"))
+	validDigest := "sha256:" + abcSHA256
+	stopErr := errors.New("stop failed")
+	cases := []struct {
+		name        string
+		binary      string
+		digest      string
+		checksumErr string
+		stopErr     error
+	}{
+		{name: "matching checksum", binary: "abc", digest: validDigest},
+		{name: "mismatched checksum", binary: "abd", digest: validDigest, checksumErr: "checksum mismatch"},
+		{name: "missing checksum", binary: "abc", checksumErr: "release checksum not found"},
+		{name: "unsupported digest algorithm", binary: "abc", digest: "sha512:" + abcSHA256, checksumErr: "invalid SHA-256 digest"},
+		{name: "non-hex digest", binary: "abc", digest: "sha256:g" + abcSHA256[1:], checksumErr: "invalid SHA-256 digest"},
+		{name: "truncated digest", binary: "abc", digest: validDigest[:len(validDigest)-2], checksumErr: "invalid SHA-256 digest"},
+		{name: "swap error after verification", binary: "abc", digest: validDigest, stopErr: stopErr},
+	}
 
-		u := &updater{svc: svc, in: bufio.NewReader(strings.NewReader("1.2.3\namd64\n")), out: io.Discard, client: http.DefaultClient}
-		if err := u.Update(); err == nil {
-			t.Fatal("error = nil, want swap failure")
-		}
-	})
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			target := filepath.Join(dir, "open-defender")
+			if err := os.WriteFile(target, []byte("old"), 0755); err != nil {
+				t.Fatal(err)
+			}
+
+			ctrl := gomock.NewController(t)
+			svc := mocks.NewMockInstaller(ctrl)
+			svc.EXPECT().BinaryPath().Return(target).AnyTimes()
+			wantBinary := "old"
+			if tc.checksumErr == "" {
+				svc.EXPECT().Stop().Return(tc.stopErr)
+				if tc.stopErr == nil {
+					svc.EXPECT().Start().Return(nil)
+					svc.EXPECT().ServiceName().Return("open-defender").AnyTimes()
+					wantBinary = tc.binary
+				}
+			}
+
+			assets := `{"name":"open-defender_arm64","digest":"sha256:unused"}`
+			if tc.digest != "" {
+				assets += fmt.Sprintf(`,{"name":"open-defender_amd64","digest":%q}`, tc.digest)
+			}
+			u := newUpdater("1.2.3\namd64\n", svc)
+			u.client = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				var body string
+				switch req.URL.String() {
+				case "https://releases.example.invalid/1.2.3/open-defender_amd64":
+					body = tc.binary
+				case "https://api.github.com/repos/open-defender/open-defender/releases/tags/1.2.3":
+					body = `{"assets":[` + assets + `]}`
+				default:
+					return nil, fmt.Errorf("unexpected request to %s", req.URL)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+
+			err := u.Update()
+			if tc.checksumErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.checksumErr) {
+					t.Fatalf("Update() error = %v, want %q", err, tc.checksumErr)
+				}
+			} else if !errors.Is(err, tc.stopErr) {
+				t.Fatalf("Update() error = %v, want %v", err, tc.stopErr)
+			}
+
+			data, err := os.ReadFile(target)
+			if err != nil || string(data) != wantBinary {
+				t.Errorf("installed binary = %q, read error = %v, want %q", data, err, wantBinary)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(target) {
+				t.Errorf("update directory contains %v, read error = %v, want only %s", entries, err, target)
+			}
+		})
+	}
 }
