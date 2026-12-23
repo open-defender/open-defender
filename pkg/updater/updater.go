@@ -4,6 +4,9 @@ package updater
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -62,6 +65,74 @@ func New(svc installer.Installer) Updater {
 	}
 }
 
+func (u *updater) fetchChecksum(version, arch string) (string, error) {
+	url := fmt.Sprintf(
+		"https://api.github.com/repos/open-defender/open-defender/releases/tags/%s",
+		version,
+	)
+
+	resp, err := u.client.Get(url)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("GitHub API: %s", resp.Status)
+	}
+
+	var release struct {
+		Assets []struct {
+			Name   string `json:"name"`
+			Digest string `json:"digest"`
+		} `json:"assets"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
+		return "", err
+	}
+
+	for _, asset := range release.Assets {
+		if asset.Name == "open-defender_"+arch {
+			hash, ok := strings.CutPrefix(asset.Digest, "sha256:")
+			decoded, err := hex.DecodeString(hash)
+
+			if !ok || err != nil || len(decoded) != sha256.Size {
+				return "", fmt.Errorf("invalid SHA-256 digest")
+			}
+
+			return hash, nil
+		}
+	}
+
+	return "", fmt.Errorf("release checksum not found")
+}
+
+func (u *updater) verifyChecksum(path, expected string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	hash := sha256.New()
+
+	if _, err := io.Copy(hash, file); err != nil {
+		return err
+	}
+
+	actual := hex.EncodeToString(hash.Sum(nil))
+
+	if !strings.EqualFold(actual, expected) {
+		return fmt.Errorf(
+			"checksum mismatch: expected %s, got %s",
+			expected, actual,
+		)
+	}
+
+	return nil
+}
+
 func (u *updater) Update() error {
 	version, err := u.resolveVersion()
 	if err != nil {
@@ -85,7 +156,16 @@ func (u *updater) Update() error {
 			log.Printf("updater: remove downloaded file: %v", err)
 		}
 	}()
+	expected, err := u.fetchChecksum(version, arch)
+	if err != nil {
+		return fmt.Errorf("updater.Update() -> %w", err)
+	}
 
+	if err := u.verifyChecksum(downloaded, expected); err != nil {
+		return fmt.Errorf("updater.Update() -> %w", err)
+	}
+
+	log.Println("SHA-256 checksum verified")
 	if err := u.swapBinary(downloaded); err != nil {
 		return fmt.Errorf("updater.Update() -> %w", err)
 	}
