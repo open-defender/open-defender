@@ -108,8 +108,14 @@ func (u *updater) fetchChecksum(version, arch string) (string, error) {
 	return "", fmt.Errorf("release checksum not found")
 }
 
-func (u *updater) verifyChecksum(path, expected string) error {
-	file, err := os.Open(path)
+func (u *updater) verifyChecksum(name, expected string) error {
+	root, err := os.OpenRoot(filepath.Dir(u.svc.BinaryPath()))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
+	file, err := root.Open(name)
 	if err != nil {
 		return err
 	}
@@ -161,7 +167,7 @@ func (u *updater) Update() error {
 		return fmt.Errorf("updater.Update() -> %w", err)
 	}
 
-	if err := u.verifyChecksum(downloaded, expected); err != nil {
+	if err := u.verifyChecksum(filepath.Base(downloaded), expected); err != nil {
 		return fmt.Errorf("updater.Update() -> %w", err)
 	}
 

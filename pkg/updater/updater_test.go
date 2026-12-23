@@ -27,6 +27,14 @@ func newUpdater(input string, svc *mocks.MockInstaller) *updater {
 	}
 }
 
+func binaryPathMock(t *testing.T, path string) *mocks.MockInstaller {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	svc := mocks.NewMockInstaller(ctrl)
+	svc.EXPECT().BinaryPath().Return(path).AnyTimes()
+	return svc
+}
+
 func withVersionURL(t *testing.T, url string) {
 	t.Helper()
 	original := versionURL
@@ -73,22 +81,29 @@ func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 const abcSHA256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 
 func TestVerifyChecksum(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "binary")
-	if err := os.WriteFile(path, []byte("abc"), 0600); err != nil {
+	target := filepath.Join(t.TempDir(), "open-defender")
+	const name = "downloaded"
+	if err := os.WriteFile(filepath.Join(filepath.Dir(target), name), []byte("abc"), 0600); err != nil {
 		t.Fatal(err)
 	}
 
-	u := &updater{}
+	u := newUpdater("", binaryPathMock(t, target))
 	for _, expected := range []string{abcSHA256, strings.ToUpper(abcSHA256)} {
-		if err := u.verifyChecksum(path, expected); err != nil {
+		if err := u.verifyChecksum(name, expected); err != nil {
 			t.Errorf("verifyChecksum(%q) error = %v", expected, err)
 		}
 	}
 
-	missing := filepath.Join(dir, "missing")
-	if err := u.verifyChecksum(missing, abcSHA256); !errors.Is(err, os.ErrNotExist) {
+	if err := u.verifyChecksum("missing", abcSHA256); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("verifyChecksum(missing) error = %v, want os.ErrNotExist", err)
+	}
+
+	outside := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(outside, []byte("abc"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.verifyChecksum(outside, abcSHA256); err == nil {
+		t.Error("verifyChecksum accepted a file outside the installation directory")
 	}
 }
 
@@ -229,13 +244,6 @@ func TestFetchVersion(t *testing.T) {
 }
 
 func TestDownload(t *testing.T) {
-	binaryPathMock := func(t *testing.T, path string) *mocks.MockInstaller {
-		ctrl := gomock.NewController(t)
-		svc := mocks.NewMockInstaller(ctrl)
-		svc.EXPECT().BinaryPath().Return(path).AnyTimes()
-		return svc
-	}
-
 	t.Run("success", func(t *testing.T) {
 		server := serve(t, 200, "binary-bytes")
 		u := newUpdater("", binaryPathMock(t, filepath.Join(t.TempDir(), "open-defender")))
