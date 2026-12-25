@@ -19,7 +19,9 @@
 
 Open Defender - бесплатный автономный агент с открытым исходным кодом для защиты Linux-серверов. Он обнаруживает угрозы и реагирует на них (EDR), отслеживает активность в системе с помощью eBPF и защищает от перебора паролей.
 
-Агент может отправлять события с нескольких серверов в [панель Light Defender Dashboard](https://light-defender.ru/light-defender-dashboard) по WebSocket со сквозным шифрованием. Экспорт настраивается в разделе `exporter` файла `config.yaml`. Если панель недоступна, агент продолжает обнаруживать угрозы и блокировать IP-адреса на сервере. Подробнее см. [протокол экспорта](./CLIENT.ru.md) и [страницу Open Defender](https://light-defender.ru/open-defender).
+Агент может отправлять события с нескольких серверов в [панель Light Defender Dashboard](https://light-defender.ru/light-defender-dashboard/) по WebSocket со сквозным шифрованием. Экспорт настраивается в разделе `exporter` файла `config.yaml`. Если панель недоступна, агент продолжает обнаруживать угрозы и блокировать IP-адреса на сервере. Подробнее см. [протокол экспорта](./CLIENT.ru.md) и [страницу Open Defender](https://light-defender.ru/open-defender/).
+
+**Light Defender Dashboard доступен бесплатно.**
 
 ## Возможности
 
@@ -240,7 +242,7 @@ Open Defender экспортирует события в отдельную па
 
 Open Defender и Fail2Ban работают на сервере как отдельные службы. В таблице сравниваются архитектура развёртывания и возможности инструментов. Результаты замеров производительности в сравнение не входят, а одна и та же функция у разных инструментов может охватывать разные сценарии.
 
-**Документация проектов** · [Open Defender](https://light-defender.ru/open-defender/) · [Fail2Ban](https://github.com/fail2ban/fail2ban) · [CrowdSec](https://docs.crowdsec.net/) · [Falco](https://falco.org/docs/) · [Wazuh](https://documentation.wazuh.com/)
+**Документация проектов** · [Open Defender](https://light-defender.ru/open-defender/docs/) · [Fail2Ban](https://github.com/fail2ban/fail2ban) · [CrowdSec](https://docs.crowdsec.net/) · [Falco](https://falco.org/docs/) · [Wazuh](https://documentation.wazuh.com/)
 
 ## Лицензия
 

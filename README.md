@@ -19,7 +19,9 @@
 
 Open Defender is a free, open-source, standalone security agent for Linux servers, combining endpoint detection and response (EDR), eBPF runtime monitoring, and brute-force prevention.
 
-The agent can send events from multiple servers to [Light Defender Dashboard](https://light-defender.ru/en/light-defender-dashboard) over an end-to-end encrypted WebSocket connection. Set up event export in the `exporter` section of `config.yaml`. The agent continues detecting threats and blocking IPs locally if the dashboard is unavailable. See the [export protocol](./CLIENT.md) and the [Open Defender product page](https://light-defender.ru/open-defender).
+The agent can send events from multiple servers to [Light Defender Dashboard](https://light-defender.ru/en/light-defender-dashboard/) over an end-to-end encrypted WebSocket connection. Set up event export in the `exporter` section of `config.yaml`. The agent continues detecting threats and blocking IPs locally if the dashboard is unavailable. See the [export protocol](./CLIENT.md) and the [Open Defender product page](https://light-defender.ru/en/open-defender/).
+
+**Light Defender Dashboard is free to use.**
 
 ## Features
 
@@ -253,7 +255,7 @@ Open Defender exports events to the optional Light Defender Dashboard. CrowdSec 
 
 Open Defender and Fail2Ban each run as a single service on the host. The comparison covers deployment architecture and supported features. Performance benchmarks are outside its scope, and tools that support the same feature may cover different use cases.
 
-**Project documentation** · [Open Defender](https://light-defender.ru/open-defender/) · [Fail2Ban](https://github.com/fail2ban/fail2ban) · [CrowdSec](https://docs.crowdsec.net/) · [Falco](https://falco.org/docs/) · [Wazuh](https://documentation.wazuh.com/)
+**Project documentation** · [Open Defender](https://light-defender.ru/en/open-defender/docs/) · [Fail2Ban](https://github.com/fail2ban/fail2ban) · [CrowdSec](https://docs.crowdsec.net/) · [Falco](https://falco.org/docs/) · [Wazuh](https://documentation.wazuh.com/)
 
 ## License
 

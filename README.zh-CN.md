@@ -19,7 +19,9 @@
 
 Open Defender 是一款面向 Linux 服务器的免费开源安全代理，可独立运行，集成了端点检测与响应（EDR）、基于 eBPF 的运行时监控和暴力破解防护。
 
-代理可通过端到端加密的 WebSocket 连接，将多台服务器的事件发送到 [Light Defender Dashboard](https://https://light-defender.ru/zn/light-defender-dashboard) 集中查看。可在 `config.yaml` 的 `exporter` 配置段中设置事件导出。即使面板无法访问，代理仍会在本地检测威胁并封禁 IP 地址。详情请参阅[事件导出协议](./CLIENT.zh-CN.md)和 [Open Defender 产品页面](https://light-defender.ru/open-defender)。
+代理可通过端到端加密的 WebSocket 连接，将多台服务器的事件发送到 [Light Defender Dashboard](https://light-defender.ru/zn/light-defender-dashboard/) 集中查看。可在 `config.yaml` 的 `exporter` 配置段中设置事件导出。即使面板无法访问，代理仍会在本地检测威胁并封禁 IP 地址。详情请参阅[事件导出协议](./CLIENT.zh-CN.md)和 [Open Defender 产品页面](https://light-defender.ru/zn/open-defender/)。
+
+**Light Defender Dashboard 可免费使用。**
 
 ## 功能
 
@@ -235,7 +237,7 @@ Open Defender 将事件导出到独立的 Light Defender Dashboard。CrowdSec �
 
 Open Defender 和 Fail2Ban 在主机上各以单个服务运行。上表比较的是部署架构和功能，未纳入性能测试数据。同一项功能在不同工具中的覆盖范围可能有所不同。
 
-**项目文档** · [Open Defender](https://light-defender.ru/open-defender/) · [Fail2Ban](https://github.com/fail2ban/fail2ban) · [CrowdSec](https://docs.crowdsec.net/) · [Falco](https://falco.org/docs/) · [Wazuh](https://documentation.wazuh.com/)
+**项目文档** · [Open Defender](https://light-defender.ru/zn/open-defender/docs/) · [Fail2Ban](https://github.com/fail2ban/fail2ban) · [CrowdSec](https://docs.crowdsec.net/) · [Falco](https://falco.org/docs/) · [Wazuh](https://documentation.wazuh.com/)
 
 ## 许可证
 
