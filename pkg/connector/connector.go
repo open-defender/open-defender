@@ -22,16 +22,15 @@ import (
 )
 
 const (
-	agentVersion     = "v1.7.4"
-	keyBits          = 2048
-	dialTimeout      = 15 * time.Second
-	handshakeTimeout = 30 * time.Second
-	readWait         = 90 * time.Second
-	writeWait        = 15 * time.Second
-	maxMessageBytes  = 1 << 20
-	minRetrySleep    = 5
-	maxRetrySleep    = 100
-	retrySleepStep   = 10
+	agentVersion    = "v1.7.5"
+	keyBits         = 2048
+	dialTimeout     = 15 * time.Second
+	readWait        = 90 * time.Second
+	writeWait       = 15 * time.Second
+	maxMessageBytes = 1 << 20
+	minRetrySleep   = 5
+	maxRetrySleep   = 100
+	retrySleepStep  = 10
 )
 
 type Connector interface {
@@ -192,24 +191,8 @@ func (c *connector) handshake() error {
 		return fmt.Errorf("connector.handshake(): %w", err)
 	}
 
-	envelope, err := c.read(handshakeTimeout)
-	if err != nil {
-		return fmt.Errorf("connector.handshake(): %w", err)
-	}
-	if envelope.Service != protocol.ServiceConfig || envelope.Operation != protocol.OpSetConfig {
-		return fmt.Errorf("connector.handshake(): %w: %s/%s", ErrUnexpectedMessage, envelope.Service, envelope.Operation)
-	}
-
-	changed, applyErr := c.applyConfig(*envelope)
-	if err := c.acknowledge(envelope.TaskID, applyErr); err != nil {
-		return fmt.Errorf("connector.handshake(): %w", err)
-	}
-	if applyErr != nil {
-		return fmt.Errorf("connector.handshake(): %w", applyErr)
-	}
-	if changed {
-		c.requestRestart()
-	}
+	// v1.7.5 starts the regular read loop immediately. A legacy connector's
+	// initial set_config is handled there just like any later command.
 	return nil
 }
 
@@ -286,6 +269,9 @@ func (c *connector) applyConfig(envelope protocol.Envelope) (bool, error) {
 		return false, fmt.Errorf("connector.applyConfig(): %w", err)
 	}
 
+	if envelope.TaskID < 0 || envelope.ConfigurationID != c.cfg.Exporter.ConfigID || envelope.UserID != c.cfg.Exporter.UserID {
+		return false, fmt.Errorf("connector.applyConfig(): %w: invalid task or agent identifiers", ErrUnexpectedMessage)
+	}
 	incoming := config.New()
 
 	incoming.FirewallChains = nil
@@ -301,7 +287,7 @@ func (c *connector) applyConfig(envelope protocol.Envelope) (bool, error) {
 		return false, fmt.Errorf("connector.applyConfig(): %w: %v", config.ErrInvalidConfig, problems)
 	}
 
-	if reflect.DeepEqual(*incoming, *c.cfg) {
+	if reflect.DeepEqual(normalizeLists(*incoming), normalizeLists(*c.cfg)) {
 		return false, nil
 	}
 
@@ -375,13 +361,6 @@ func (c *connector) requestRestart() {
 	c.cancel()
 }
 
-func (c *connector) read(budget time.Duration) (*protocol.Envelope, error) {
-	c.wsMutex.Lock()
-	ws := c.ws
-	c.wsMutex.Unlock()
-	return c.readFrom(ws, c.privateKey, budget)
-}
-
 func (c *connector) readFrom(ws *websocket.Conn, privateKey *rsa.PrivateKey, budget time.Duration) (*protocol.Envelope, error) {
 	if ws == nil {
 		return nil, fmt.Errorf("connector.read(): %w", ErrWebscoketIsNull)
@@ -440,4 +419,28 @@ func (c *connector) closeWS() {
 		}
 		c.ws = nil
 	}
+}
+
+func normalizeLists(cfg config.Config) config.Config {
+	controller := &cfg.EbpfMonitors.UserCommandController
+	network := &cfg.EbpfMonitors.NetworkAntirecon
+	if len(controller.TargetUsersIDs) == 0 {
+		controller.TargetUsersIDs = nil
+	}
+	if len(controller.TargetCommands) == 0 {
+		controller.TargetCommands = nil
+	}
+	if len(network.WhitelistPorts) == 0 {
+		network.WhitelistPorts = nil
+	}
+	if len(network.BlacklistPorts) == 0 {
+		network.BlacklistPorts = nil
+	}
+	if len(cfg.FirewallChains) == 0 {
+		cfg.FirewallChains = nil
+	}
+	if len(cfg.IPWhiteList) == 0 {
+		cfg.IPWhiteList = nil
+	}
+	return cfg
 }

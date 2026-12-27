@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -92,7 +93,7 @@ func TestApplyConfigAndUnexpectedMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	envelope, err := protocol.NewEnvelope(protocol.ServiceConfig, protocol.OpSetConfig, "", "", 1, protocol.ConfigPayload{Config: raw})
+	envelope, err := protocol.NewEnvelope(protocol.ServiceConfig, protocol.OpSetConfig, cfg.Exporter.ConfigID, cfg.Exporter.UserID, 1, protocol.ConfigPayload{Config: raw})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +105,7 @@ func TestApplyConfigAndUnexpectedMessage(t *testing.T) {
 		t.Fatalf("config was not saved: %v", err)
 	}
 
-	bad, err := protocol.NewEnvelope(protocol.ServiceConfig, protocol.OpSetConfig, "", "", 1, protocol.ConfigPayload{Config: json.RawMessage(`"not a config"`)})
+	bad, err := protocol.NewEnvelope(protocol.ServiceConfig, protocol.OpSetConfig, cfg.Exporter.ConfigID, cfg.Exporter.UserID, 1, protocol.ConfigPayload{Config: json.RawMessage(`"not a config"`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,6 +118,11 @@ func TestApplyConfigAndUnexpectedMessage(t *testing.T) {
 }
 
 func TestConnectHandshakeIntegration(t *testing.T) {
+	t.Run("queued task", func(t *testing.T) { testConnectHandshake(t, 17) })
+	t.Run("old connector", func(t *testing.T) { testConnectHandshake(t, 0) })
+}
+func testConnectHandshake(t *testing.T, taskID int64) {
+	connected := make(chan struct{})
 	serverPrivate, serverPublic, err := cryptography.GenerateKeys(2048)
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +169,18 @@ func TestConnectHandshakeIntegration(t *testing.T) {
 		incoming := validConfig()
 		incoming.IPWhiteList = []string{"203.0.113.8"}
 		configRaw, _ := json.Marshal(incoming)
-		response, _ := protocol.NewEnvelope(protocol.ServiceConfig, protocol.OpSetConfig, "", "", 123, protocol.ConfigPayload{Config: configRaw})
+		if helloPayload.AgentVersion != agentVersion {
+			serverErr <- fmt.Errorf("version %s", helloPayload.AgentVersion)
+			return
+		}
+		// Withhold all replies until connect has returned.
+		select {
+		case <-connected:
+		case <-time.After(2 * time.Second):
+			serverErr <- errors.New("connect waited for server response")
+			return
+		}
+		response, _ := protocol.NewEnvelope(protocol.ServiceConfig, protocol.OpSetConfig, hello.ConfigurationID, hello.UserID, taskID, protocol.ConfigPayload{Config: configRaw})
 		responseRaw, _ := json.Marshal(response)
 		ciphertext, err := cryptography.EncryptMessage(clientKey, responseRaw)
 		if err != nil {
@@ -190,9 +207,11 @@ func TestConnectHandshakeIntegration(t *testing.T) {
 			return
 		}
 		var ackPayload protocol.AckPayload
-		if err := ack.DecodePayload(&ackPayload); err != nil || ack.TaskID != 123 || ackPayload.Status != protocol.StatusOK {
+		if err := ack.DecodePayload(&ackPayload); err != nil || ack.TaskID != taskID || ack.Operation != protocol.OpAck || ackPayload.Status != protocol.StatusOK {
 			serverErr <- fmt.Errorf("invalid acknowledgement: %#v, %v", ack, err)
+			return
 		}
+		serverErr <- nil
 	}))
 	defer server.Close()
 
@@ -205,15 +224,45 @@ func TestConnectHandshakeIntegration(t *testing.T) {
 	if err := c.connect(); err != nil {
 		t.Fatalf("connect() error = %v", err)
 	}
+	close(connected)
+	select {
+	case err := <-serverErr:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("missing ack")
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("set_config did not trigger a restart")
+	}
+	if _, err := os.Stat(c.configPath); err != nil {
+		t.Fatal(err)
+	}
 	c.closeWS()
 	select {
 	case <-c.readDone:
 	case <-time.After(time.Second):
 		t.Fatal("read loop did not stop after websocket close")
 	}
-	select {
-	case err := <-serverErr:
+
+}
+
+func TestEmptyListsAfterYAMLRoundTrip(t *testing.T) {
+	cfg := validConfig()
+	cfg.EbpfMonitors.UserCommandController.TargetCommands = nil
+	cfg.EbpfMonitors.UserCommandController.TargetUsersIDs = nil
+	p := filepath.Join(t.TempDir(), "config.yaml")
+	if err := cfg.SaveConfig(p); err != nil {
 		t.Fatal(err)
-	default:
+	}
+	loaded := config.New()
+	if err := loaded.LoadConfigReadOnly(p); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(normalizeLists(*cfg), normalizeLists(*loaded)) {
+		t.Fatal("round trip changed settings")
 	}
 }

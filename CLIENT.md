@@ -35,12 +35,6 @@ previous session undecryptable; there is no long-lived agent secret on disk.
   RSA key │  payload.public_key = session public key     │
   is born │─────────────────────────────────────────────>│
           │                                              │
-          │           config/set_config   task_id N      │  must arrive
-          │<─────────────────────────────────────────────│  within 30 s
-          │                                              │
-          │  system/ack   task_id N   status ok | error  │
-          │─────────────────────────────────────────────>│
-          │                                              │
   ════════╪══════════════ session is up ═════════════════╪════════
           │                                              │
           │  alert/raised   task_id 0   one event        │  no ack,
@@ -65,11 +59,7 @@ previous session undecryptable; there is no long-lived agent secret on disk.
           │                                              │
 ```
 
-Everything above the double line is the handshake and it is fixed: `hello`,
-then `set_config`, then `ack`. Below the line the order is free, the agent
-pushes alerts whenever a monitor raises one and answers whatever the server
-sends. All frames in both directions are encrypted envelopes, only the
-direction decides which key is used (see section 1).
+Since v1.7.5 the agent sends hello and immediately starts handling events and commands. The connector sends the initial configuration only to older agents.
 
 ---
 
@@ -87,12 +77,12 @@ direction decides which key is used (see section 1).
   "user_id": "<exporter.user_id>",
   "payload": {
     "public_key": "<base64 PKCS#1 of the session public key>",
-    "agent_version": "v1.3.0"
+    "agent_version": "v1.7.5"
   }
 }
 ```
 
-**Expects:** `config/set_config` within 30 s. Anything else aborts the session.
+If a legacy connector sends set_config with task_id 0, the agent applies it and acknowledges it like any other configuration command.
 
 ### 3.2 `system/ack`: result of a task
 
@@ -110,7 +100,7 @@ direction decides which key is used (see section 1).
 
 `status` is `error` with a filled `error` when the configuration could not be
 parsed, failed validation or could not be written to disk. `task_id` mirrors the
-request; it is `0` for the handshake.
+request; it is `0` for legacy startup settings.
 
 **Expects:** nothing.
 
@@ -208,8 +198,7 @@ Handling, in order:
    a blocker-mode monitor ban the host itself.
 4. `Validate()`. On failure nothing is written and the ack carries `status: "error"`.
 5. Compare with the running configuration. If equal, ack `ok`, nothing else
-   happens. This is what stops the handshake from restarting the agent on every
-   reconnect.
+   happens.
 6. Otherwise write `config.yaml`, send the ack, then request a restart.
 
 **Replies:** `system/ack`.
@@ -268,7 +257,6 @@ A restart means a new session: new RSA key pair, new `system/hello`.
 | | Value | Notes |
 |---|---|---|
 | Dial timeout | 15 s | |
-| Handshake read budget | 30 s | per message |
 | Read deadline | 90 s | refreshed by every server ping |
 | Write deadline | 15 s | |
 | Max frame | 1 MB | `SetReadLimit` |
@@ -287,7 +275,6 @@ the session to survive.
 |---|---|
 | Endpoint unreachable | retries with backoff, forever |
 | Bad `endpoint_rsa_public_key` | logs and retries; never connects until the config is fixed |
-| Handshake returns something other than `set_config` | closes and retries |
 | Config in the payload is invalid | acks with `status: "error"`, keeps running the old config |
 | Server closes the connection | `serve()` returns, session restarts from `connect()` |
 | Send channel closed | cancels the root context and stops the agent |
