@@ -456,6 +456,9 @@ func (c *Config) LoadConfig(path string) error {
 		return fmt.Errorf("config.LoadConfig() -> %w: %v", ErrParseConfig, err)
 	}
 
+	if !translations.Language(c.Language).Valid() {
+		c.Language = defaultLanguage
+	}
 	c.setFirewallChains()
 
 	if err := c.SaveConfig(path); err != nil {

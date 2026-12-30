@@ -58,8 +58,12 @@ func ParseArgs(argv []string) (*RunConfig, error) {
 		}
 	}
 
-	if runConfig.SetLanguage != "" && (runConfig.Install || runConfig.Update || runConfig.Restart || runConfig.Test || runConfig.Status) {
+	hasCommand := runConfig.Install || runConfig.Update || runConfig.Restart || runConfig.Test || runConfig.Status
+	if runConfig.SetLanguage != "" && hasCommand {
 		argErr = fmt.Errorf("--set-language must be run separately")
+	}
+	if runConfig.Language != "" && runConfig.SetLanguage == "" && !hasCommand {
+		runConfig.Help = true
 	}
 	return runConfig, argErr
 }

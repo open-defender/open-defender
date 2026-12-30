@@ -410,8 +410,26 @@ func TestConfigLanguage(t *testing.T) {
 	}
 	cfg = disabledConfig()
 	cfg.Language = "zn"
-	if !has(cfg.Validate(), ErrInvalidValue) {
-		t.Fatal("accepted unsupported language")
+	if err := cfg.SaveConfig(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := loaded.LoadConfigReadOnly(path); err != nil {
+		t.Fatal(err)
+	}
+	if !has(loaded.Validate(), ErrInvalidValue) {
+		t.Fatal("accepted unsupported language in config check")
+	}
+	if err := SetLanguage(path, "zn"); !errors.Is(err, ErrInvalidValue) {
+		t.Fatalf("SetLanguage error = %v, want ErrInvalidValue", err)
+	}
+	if err := loaded.LoadConfig(path); err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Language != "en" || len(loaded.ValidateMonitoring()) != 0 {
+		t.Fatalf("startup language = %q, problems = %v", loaded.Language, loaded.ValidateMonitoring())
+	}
+	if err := loaded.LoadConfigReadOnly(path); err != nil || loaded.Language != "en" {
+		t.Fatalf("saved language = %q, load error = %v", loaded.Language, err)
 	}
 }
 

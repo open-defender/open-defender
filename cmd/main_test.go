@@ -27,6 +27,14 @@ func TestRunHelp(t *testing.T) {
 	}
 }
 
+func TestRunLanguageWithoutCommand(t *testing.T) {
+	for _, args := range [][]string{{"open-defender", "-l", "ru"}, {"open-defender", "--language=zh"}} {
+		if code := run(args, factory(nil), true); code != 0 {
+			t.Fatalf("run(%v) = %d, want 0", args, code)
+		}
+	}
+}
+
 func TestRunTest(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	a := mocks.NewMockApp(ctrl)
