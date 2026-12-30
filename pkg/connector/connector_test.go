@@ -286,3 +286,34 @@ func TestEmptyListsAfterYAMLRoundTrip(t *testing.T) {
 		t.Fatal("round trip changed settings")
 	}
 }
+
+func TestConfigRestartWhenAckFails(t *testing.T) {
+	cfg := validConfig()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	restart := make(chan struct{}, 1)
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	c := New(cfg, path, ctx, cancel, nil, restart).(*connector)
+	updated := validConfig()
+	updated.SSHMonitor.Tries = cfg.SSHMonitor.Tries + 1
+	raw, err := protocol.MarshalPayload(updated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envelope, err := protocol.NewEnvelope(protocol.ServiceConfig, protocol.OpSetConfig, cfg.Exporter.ConfigID, cfg.Exporter.UserID, 1, protocol.ConfigPayload{Config: raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.handle(*envelope); err == nil {
+		t.Fatal("expected ACK error")
+	}
+	select {
+	case <-restart:
+	default:
+		t.Fatal("restart was not requested")
+	}
+	saved := config.New()
+	if err := saved.LoadConfigReadOnly(path); err != nil || saved.SSHMonitor.Tries != updated.SSHMonitor.Tries {
+		t.Fatalf("saved config: %v, %v", saved, err)
+	}
+}

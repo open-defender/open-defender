@@ -238,14 +238,15 @@ func (c *connector) handle(envelope protocol.Envelope) error {
 	switch {
 	case envelope.Service == protocol.ServiceConfig && envelope.Operation == protocol.OpSetConfig:
 		changed, applyErr := c.applyConfig(envelope)
-		if err := c.acknowledge(envelope.TaskID, applyErr); err != nil {
-			return fmt.Errorf("connector.handle(): %w", err)
+		ackErr := c.acknowledge(envelope.TaskID, applyErr)
+		if changed {
+			c.requestRestart()
+		}
+		if ackErr != nil {
+			return fmt.Errorf("connector.handle(): %w", ackErr)
 		}
 		if applyErr != nil {
 			return fmt.Errorf("connector.handle(): %w", applyErr)
-		}
-		if changed {
-			c.requestRestart()
 		}
 		return nil
 
