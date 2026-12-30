@@ -113,6 +113,18 @@ func TestApplyConfigAndUnexpectedMessage(t *testing.T) {
 		t.Fatalf("set_config replaced local language with %q", saved.Language)
 	}
 
+	for _, data := range []string{"language: zh\n", "broken: ["} {
+		if err := os.WriteFile(c.configPath, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if changed, err := c.applyConfig(*envelope); err != nil || !changed {
+			t.Fatalf("applyConfig() with %q on disk = %v, %v", data, changed, err)
+		}
+		if err := saved.LoadConfigReadOnly(c.configPath); err != nil || saved.Language != "ru" {
+			t.Fatalf("expected in-memory language ru, got %q (%v)", saved.Language, err)
+		}
+	}
+
 	bad, err := protocol.NewEnvelope(protocol.ServiceConfig, protocol.OpSetConfig, cfg.Exporter.ConfigID, cfg.Exporter.UserID, 1, protocol.ConfigPayload{Config: json.RawMessage(`"not a config"`)})
 	if err != nil {
 		t.Fatal(err)

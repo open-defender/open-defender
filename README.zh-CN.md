@@ -104,7 +104,11 @@ sudo open-defender -i
   -s, --status     输出已启用的监控器后退出
   -r, --restart    重启 open-defender 服务
   -h, --help       输出此消息
+  -l, --language en|ru|zh      本次运行的消息语言（默认 en）
+      --set-language en|ru|zh  保存注释语言并更新 YAML 注释
 ```
+
+使用 `open-defender -s -l ru` 以俄语查看状态。运行 `sudo open-defender --set-language zh` 将现有配置的注释切换为中文。运行 `sudo open-defender -r` 重启代理，以便下次从控制面板更新配置时保留该语言。
 
 `-t`、`-s` 和 `-h` 无需 root 权限，其他选项需要 root 权限。
 

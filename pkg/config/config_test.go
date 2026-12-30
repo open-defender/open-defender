@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -768,5 +769,85 @@ func TestRemovedUserCommandControllerDisablesOnReload(t *testing.T) {
 	}
 	if c.EbpfMonitors.UserCommandController.Mode != "disabled" {
 		t.Fatal("removed controller remained active")
+	}
+}
+
+func TestLanguageFlags(t *testing.T) {
+	for _, args := range [][]string{{"-l", "ru", "--set-language", "zh"}, {"--set-language=zh", "--language=ru"}} {
+		got, err := ParseArgs(append([]string{"agent"}, args...))
+		if err != nil || got.Language != "ru" || got.SetLanguage != "zh" {
+			t.Fatalf("%v: %+v %v", args, got, err)
+		}
+	}
+	for _, args := range [][]string{{"-l"}, {"--language", "zn"}, {"--set-language", "-h"}, {"--set-language=de"}, {"--set-language", "ru", "-t"}} {
+		if _, err := ParseArgs(append([]string{"agent"}, args...)); err == nil {
+			t.Errorf("accepted %v", args)
+		}
+	}
+}
+
+func TestRefreshLanguage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	cfg := New()
+	if err := cfg.SaveConfig(path); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expected map[string]any
+	if err := yaml.Unmarshal(original, &expected); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range []struct{ lang, marker string }{{"ru", "Язык комментариев"}, {"ru", "Язык комментариев"}, {"zh", "配置注释语言"}, {"en", "Comment language"}} {
+		if err := SetLanguage(path, item.lang); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Count(string(data), item.marker) != 1 || strings.Count(string(data), "# ") != strings.Count(string(original), "# ") {
+			t.Errorf("unexpected comments after switching to %s", item.lang)
+		}
+		var got map[string]any
+		if err := yaml.Unmarshal(data, &got); err != nil {
+			t.Fatal(err)
+		}
+		expected["language"] = item.lang
+		if !reflect.DeepEqual(got, expected) {
+			t.Fatal("settings changed")
+		}
+	}
+}
+
+func TestLanguagePreservesSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	for _, data := range []string{"language: ru\nlanguage: zh", "---\na: b\n---\nc: d", "broken: ["} {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetLanguage(path, "ru"); err == nil {
+			t.Fatalf("accepted %s", data)
+		}
+		if got, _ := os.ReadFile(path); string(got) != data {
+			t.Fatal("invalid configuration overwritten")
+		}
+	}
+	const data = "# local note\nssh_monitor:\n  tries: 0 # keep\ncustom: yes\n"
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"ru", "zh", "zh"} {
+		if err := SetLanguage(path, lang); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, _ := os.ReadFile(path)
+	for _, want := range []string{"# local note", "tries: 0", "# keep", "custom: yes", "SSH 登录失败", "language: zh"} {
+		if strings.Count(string(got), want) != 1 {
+			t.Errorf("missing or duplicate %q in %s", want, got)
+		}
 	}
 }

@@ -9,9 +9,9 @@ import (
 	"open-defender/pkg/config"
 	"open-defender/pkg/installer"
 	"open-defender/pkg/monitor"
+	"open-defender/pkg/translations"
 	"open-defender/pkg/updater"
 	"os"
-	"path"
 	"strings"
 	"text/tabwriter"
 )
@@ -27,6 +27,7 @@ type App interface {
 }
 
 type app struct {
+	lang       translations.Language
 	cfg        *config.Config
 	configPath string
 	bp         banpool.BanPool
@@ -34,14 +35,18 @@ type app struct {
 	updater    updater.Updater
 }
 
-func New() App {
+const ConfigPath = "/etc/open-defender/config.yaml"
+
+func New() App { return NewWithLanguage("en") }
+func NewWithLanguage(lang translations.Language) App {
 	inst := installer.New()
 
 	return &app{
-		configPath: path.Join("/", "etc", "open-defender", "config.yaml"),
+		configPath: ConfigPath,
+		lang:       lang,
 		cfg:        &config.Config{},
 		installer:  inst,
-		updater:    updater.New(inst),
+		updater:    updater.NewWithLanguage(inst, lang),
 	}
 }
 
@@ -51,8 +56,8 @@ func (a *app) Initialize() error {
 	if err != nil {
 		return fmt.Errorf("app.Initialize() -> %w", err)
 	}
-	if problems := cfg.ValidateMonitoring(); len(problems) != 0 {
-		return fmt.Errorf("app.Initialize() -> %w: %s: %d problem(s)", config.ErrInvalidConfig, a.configPath, len(problems))
+	if problems := cfg.ValidateMonitoringIn(a.lang); len(problems) != 0 {
+		return translations.Errorf("app.Initialize() -> %w: %s: %d problem(s)", config.ErrInvalidConfig, a.configPath, len(problems))
 	}
 	a.cfg = cfg
 	a.bp, err = banpool.New(cfg)
@@ -67,7 +72,7 @@ func (a *app) Install() error {
 		return fmt.Errorf("app.Install() -> %w", err)
 	}
 
-	log.Printf("%s installed and started, check it with: systemctl status %s", a.installer.ServiceName(), a.installer.ServiceName())
+	log.Printf(a.lang.Text("%s installed and started, check it with: systemctl status %s"), a.installer.ServiceName(), a.installer.ServiceName())
 
 	return nil
 }
@@ -85,7 +90,7 @@ func (a *app) Restart() error {
 		return fmt.Errorf("app.Restart() -> %w", err)
 	}
 
-	log.Printf("%s restarted, check it with: systemctl status %s", a.installer.ServiceName(), a.installer.ServiceName())
+	log.Printf(a.lang.Text("%s restarted, check it with: systemctl status %s"), a.installer.ServiceName(), a.installer.ServiceName())
 
 	return nil
 }
@@ -97,16 +102,16 @@ func (a *app) TestConfig() error {
 		return fmt.Errorf("app.TestConfig() -> %w", err)
 	}
 
-	problems := cfg.Validate()
+	problems := cfg.ValidateIn(a.lang)
 	if len(problems) != 0 {
 		for _, problem := range problems {
-			log.Println(problem.Error())
+			log.Println(a.lang.ErrorText(problem))
 		}
 
-		return fmt.Errorf("app.TestConfig() -> %w: %s: %d problem(s)", config.ErrInvalidConfig, a.configPath, len(problems))
+		return translations.Errorf("app.TestConfig() -> %w: %s: %d problem(s)", config.ErrInvalidConfig, a.configPath, len(problems))
 	}
 
-	log.Printf("%s is valid", a.configPath)
+	log.Printf(a.lang.Text("%s is valid"), a.configPath)
 
 	return nil
 }
@@ -122,7 +127,7 @@ func (a *app) Status() error {
 
 	writer := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 
-	fmt.Fprintln(writer, "MONITOR\tMODE\tENGINE\tSOURCE\tTRIES")
+	fmt.Fprintln(writer, a.lang.Text("MONITOR\tMODE\tENGINE\tSOURCE\tTRIES"))
 
 	var disabled []string
 
@@ -132,16 +137,16 @@ func (a *app) Status() error {
 			continue
 		}
 
-		tries := fmt.Sprintf("%d in %ds", monitor.Fields.Tries, monitor.Fields.WindowSeconds)
+		tries := fmt.Sprintf(a.lang.Text("%d in %ds"), monitor.Fields.Tries, monitor.Fields.WindowSeconds)
 		if monitor.Fields.Mode == "blocker" {
-			tries += fmt.Sprintf(", ban %ds", monitor.Fields.BanSeconds)
+			tries += fmt.Sprintf(a.lang.Text(", ban %ds"), monitor.Fields.BanSeconds)
 		}
 
 		fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\n", monitor.Name, monitor.Fields.Mode, monitor.Fields.Engine, monitor.Fields.Source(), tries)
 	}
 
 	if cfg.ResourceMonitor.Enabled {
-		fmt.Fprintf(writer, "resource_monitor\tenabled\t-\t%s\t%s\n", cfg.ResourceMonitor.OutputTopSnapshotDir, a.resourceLimits(&cfg.ResourceMonitor))
+		fmt.Fprintf(writer, "resource_monitor\t%s\t-\t%s\t%s\n", a.lang.Text("enabled"), cfg.ResourceMonitor.OutputTopSnapshotDir, a.resourceLimits(&cfg.ResourceMonitor))
 	} else {
 		disabled = append(disabled, "resource_monitor")
 	}
@@ -150,9 +155,9 @@ func (a *app) Status() error {
 	if network.Mode == "" || network.Mode == "disabled" {
 		disabled = append(disabled, "network_antirecon")
 	} else {
-		tries := fmt.Sprintf("%d ports in %ds", network.PortsCount, network.WindowSeconds)
+		tries := fmt.Sprintf(a.lang.Text("%d ports in %ds"), network.PortsCount, network.WindowSeconds)
 		if network.Mode == "blocker" {
-			tries += fmt.Sprintf(", ban %ds", network.BanSeconds)
+			tries += fmt.Sprintf(a.lang.Text(", ban %ds"), network.BanSeconds)
 		}
 		fmt.Fprintf(writer, "network_antirecon\t%s\tebpf\t-\t%s\n", network.Mode, tries)
 	}
@@ -168,7 +173,7 @@ func (a *app) Status() error {
 	}
 
 	if len(disabled) != 0 {
-		fmt.Printf("\ndisabled: %s\n", strings.Join(disabled, ", "))
+		fmt.Printf("\n%s: %s\n", a.lang.Text("disabled"), strings.Join(disabled, ", "))
 	}
 
 	return nil
@@ -192,11 +197,11 @@ func (a *app) resourceLimits(rm *config.ResourceMonitorConfig) string {
 			continue
 		}
 
-		set = append(set, fmt.Sprintf("%s %d/%d", limit.name, limit.fields.Warning, limit.fields.Alert))
+		set = append(set, fmt.Sprintf("%s %d/%d", a.lang.Text(limit.name), limit.fields.Warning, limit.fields.Alert))
 	}
 
 	if len(set) == 0 {
-		return "no limits"
+		return a.lang.Text("no limits")
 	}
 
 	return strings.Join(set, ", ")

@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"open-defender/pkg/translations"
 	"testing"
 
 	"open-defender/pkg/app"
@@ -10,8 +11,8 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func factory(a app.App) func() app.App {
-	return func() app.App { return a }
+func factory(a app.App) func(translations.Language) app.App {
+	return func(translations.Language) app.App { return a }
 }
 
 func TestRunUnknownArg(t *testing.T) {
