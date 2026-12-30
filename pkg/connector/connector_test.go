@@ -83,6 +83,7 @@ func TestParseServerKeyAndNilWebsocket(t *testing.T) {
 
 func TestApplyConfigAndUnexpectedMessage(t *testing.T) {
 	cfg := validConfig()
+	cfg.Language = "ru"
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	c := &connector{cfg: cfg, configPath: filepath.Join(t.TempDir(), "nested", "config.yaml"), ctx: ctx, cancel: cancel, wsMutex: new(sync.Mutex)}
@@ -103,6 +104,13 @@ func TestApplyConfigAndUnexpectedMessage(t *testing.T) {
 	}
 	if _, err := os.Stat(c.configPath); err != nil {
 		t.Fatalf("config was not saved: %v", err)
+	}
+	saved := config.New()
+	if err := saved.LoadConfigReadOnly(c.configPath); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Language != "ru" {
+		t.Fatalf("set_config replaced local language with %q", saved.Language)
 	}
 
 	bad, err := protocol.NewEnvelope(protocol.ServiceConfig, protocol.OpSetConfig, cfg.Exporter.ConfigID, cfg.Exporter.UserID, 1, protocol.ConfigPayload{Config: json.RawMessage(`"not a config"`)})

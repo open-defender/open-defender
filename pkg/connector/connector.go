@@ -274,6 +274,7 @@ func (c *connector) applyConfig(envelope protocol.Envelope) (bool, error) {
 	}
 	incoming.NormalizeFirewallChains()
 
+	incoming.Language = c.cfg.Language
 	incoming.Exporter = c.cfg.Exporter
 	incoming.IPWhiteList = c.keepLocalIps(incoming.IPWhiteList)
 

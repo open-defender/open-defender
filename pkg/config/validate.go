@@ -108,6 +108,11 @@ func (c *Config) Validate() []error {
 func (c *Config) ValidateMonitoring() []error {
 	var problems []error
 
+	switch c.Language {
+	case defaultLanguage, "ru", "zh":
+	default:
+		problems = append(problems, fmt.Errorf("language: %w: %q, expected en, ru or zh", ErrInvalidValue, c.Language))
+	}
 	if strings.TrimSpace(c.BlockedIPsDatabase) == "" {
 		problems = append(problems, fmt.Errorf("blocked_ips_database: %w", ErrEmptyValue))
 	}

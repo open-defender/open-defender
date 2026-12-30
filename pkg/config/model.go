@@ -15,6 +15,7 @@ import (
 )
 
 const commentTag = "comment"
+const defaultLanguage = "en"
 
 var (
 	interfaceAddrs = net.InterfaceAddrs
@@ -93,6 +94,7 @@ type ExporterConfig struct {
 }
 
 type Config struct {
+	Language           string                `yaml:"language" json:"-" comment:"Language: en (English, default), ru (Russian), zh (Chinese)"`
 	IPWhiteList        []string              `yaml:"ip_whitelist" json:"ip_whitelist" comment:"these addresses are never banned, the addresses of the machine itself are put here on the first run"`
 	BlockedIPsDatabase string                `yaml:"blocked_ips_database" json:"blocked_ips_database" comment:"the bans outlive a restart of the daemon, they are kept here"`
 	FirewallEngine     string                `yaml:"firewall_engine" json:"firewall_engine" comment:"iptables, nftables, firewalld, xdp"`
@@ -117,6 +119,7 @@ func defaultUserCommandExecutionController() UserCommandExecutionController {
 
 func New() *Config {
 	config := &Config{
+		Language:           defaultLanguage,
 		BlockedIPsDatabase: "/var/open-defender/blocked.db",
 		FirewallEngine:     "xdp",
 		Exporter: ExporterConfig{
@@ -376,6 +379,7 @@ func (c *Config) LoadConfigReadOnly(path string) error {
 		return fmt.Errorf("config.LoadConfigReadOnly() -> %w", err)
 	}
 
+	c.Language = defaultLanguage
 	c.FirewallChains = nil
 	c.EbpfMonitors.UserCommandController = defaultUserCommandExecutionController()
 	if err := yaml.Unmarshal(data, c); err != nil {
@@ -401,6 +405,7 @@ func (c *Config) LoadConfig(path string) error {
 		return fmt.Errorf("config.LoadConfig() -> %w", err)
 	}
 
+	c.Language = defaultLanguage
 	c.FirewallChains = nil
 	c.EbpfMonitors.UserCommandController = defaultUserCommandExecutionController()
 	if err := yaml.Unmarshal(data, c); err != nil {

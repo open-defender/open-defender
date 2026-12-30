@@ -363,6 +363,57 @@ func TestSetFirewallChains(t *testing.T) {
 	}
 }
 
+func TestConfigLanguage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("firewall_engine: nftables\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := New()
+	if cfg.Language != "en" {
+		t.Fatalf("default language = %q", cfg.Language)
+	}
+	if err := cfg.LoadConfig(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded := New()
+	loaded.Language = "zh"
+	if err := loaded.LoadConfigReadOnly(path); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved map[string]any
+	if err := yaml.Unmarshal(data, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved["language"] != "en" || loaded.Language != "en" {
+		t.Fatal("missing default language after upgrade")
+	}
+	for _, lang := range []string{"en", "ru", "zh"} {
+		cfg := disabledConfig()
+		cfg.Language = lang
+		if problems := cfg.Validate(); len(problems) != 0 {
+			t.Fatal(problems)
+		}
+		if err := cfg.SaveConfig(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := loaded.LoadConfig(path); err != nil {
+			t.Fatal(err)
+		}
+		if loaded.Language != lang {
+			t.Fatalf("language = %q, want %q", loaded.Language, lang)
+		}
+	}
+	cfg = disabledConfig()
+	cfg.Language = "zn"
+	if !has(cfg.Validate(), ErrInvalidValue) {
+		t.Fatal("accepted unsupported language")
+	}
+}
+
 func TestLoadConfigAddsChainsForSelectedFirewallEngine(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte("firewall_engine: nftables\n"), 0644); err != nil {
