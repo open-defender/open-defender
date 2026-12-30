@@ -161,11 +161,7 @@ func (c *connector) connect() error {
 }
 
 func (c *connector) parseServerKey() (*rsa.PublicKey, error) {
-	raw, err := base64.StdEncoding.DecodeString(c.cfg.Exporter.EndpointRsaPublicKey)
-	if err != nil {
-		return nil, fmt.Errorf("connector.parseServerKey(): %w: %v", ErrBadEndpointKey, err)
-	}
-	key, err := x509.ParsePKCS1PublicKey(raw)
+	key, err := c.cfg.Exporter.PublicKey()
 	if err != nil {
 		return nil, fmt.Errorf("connector.parseServerKey(): %w: %v", ErrBadEndpointKey, err)
 	}
@@ -191,8 +187,6 @@ func (c *connector) handshake() error {
 		return fmt.Errorf("connector.handshake(): %w", err)
 	}
 
-	// v1.7.5 starts the regular read loop immediately. A legacy connector's
-	// initial set_config is handled there just like any later command.
 	return nil
 }
 

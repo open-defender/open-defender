@@ -1,9 +1,15 @@
 package config
 
 import (
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/base64"
+	"errors"
 	"fmt"
+	"log"
 	"math"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -18,7 +24,8 @@ const (
 	modeDisabled = "disabled"
 	modeBlocker  = "blocker"
 
-	engineSyslog = "syslog"
+	engineSyslog      = "syslog"
+	defaultSSHLogPath = "/var/log/auth.log"
 
 	ipGroup = "ip"
 	maxPort = math.MaxUint16
@@ -26,7 +33,6 @@ const (
 	maxDurationSeconds = uint64(math.MaxInt64 / int64(time.Second))
 )
 
-// DurationFromSeconds converts whole seconds to a duration without overflow.
 func DurationFromSeconds(seconds uint64) (time.Duration, error) {
 	if seconds > maxDurationSeconds {
 		return 0, fmt.Errorf("%w: %d seconds exceeds the maximum of %d", ErrInvalidValue, seconds, maxDurationSeconds)
@@ -42,7 +48,6 @@ var (
 	journalUnitSelector  = regexp.MustCompile("^[A-Za-z0-9_.:@\\\\*?\\[\\]!^-]+$")
 )
 
-// ValidateFirewallChain checks that the name is a single firewall chain argument.
 func ValidateFirewallChain(name string) error {
 	if strings.TrimSpace(name) == "" {
 		return ErrEmptyValue
@@ -53,7 +58,6 @@ func ValidateFirewallChain(name string) error {
 	return nil
 }
 
-// ValidateJournalUnit checks a journalctl unit name or glob.
 func ValidateJournalUnit(unit string) error {
 	if strings.TrimSpace(unit) == "" {
 		return ErrEmptyValue
@@ -64,7 +68,44 @@ func ValidateJournalUnit(unit string) error {
 	return nil
 }
 
+func (e ExporterConfig) PublicKey() (*rsa.PublicKey, error) {
+	raw, err := base64.StdEncoding.DecodeString(e.EndpointRsaPublicKey)
+	if err != nil {
+		return nil, err
+	}
+	return x509.ParsePKCS1PublicKey(raw)
+}
+
+func (e ExporterConfig) Validate() []error {
+	if !e.Enabled {
+		return nil
+	}
+
+	var problems []error
+	u, err := url.Parse(e.EndpointAddress)
+	if err != nil || (u.Scheme != "wss" && u.Scheme != "ws") || u.Hostname() == "" || u.User != nil ||
+		strings.ContainsAny(e.EndpointAddress, " #\t\r\n") {
+		problems = append(problems, fmt.Errorf("exporter.endpoint_address: %w, copy the full ws:// or wss:// URL from the dashboard", ErrInvalidValue))
+	}
+	for _, field := range []struct{ name, value string }{
+		{"user_id", e.UserID},
+		{"config_id", e.ConfigID},
+	} {
+		if field.value == "" || strings.ContainsAny(field.value, "<> \t\r\n") {
+			problems = append(problems, fmt.Errorf("exporter.%s: %w, copy the ID from the dashboard", field.name, ErrInvalidValue))
+		}
+	}
+	if _, err := e.PublicKey(); err != nil {
+		problems = append(problems, fmt.Errorf("exporter.endpoint_rsa_public_key: %w, copy the public key from the dashboard", ErrInvalidValue))
+	}
+	return problems
+}
+
 func (c *Config) Validate() []error {
+	return append(c.ValidateMonitoring(), c.Exporter.Validate()...)
+}
+
+func (c *Config) ValidateMonitoring() []error {
 	var problems []error
 
 	if strings.TrimSpace(c.BlockedIPsDatabase) == "" {
@@ -123,6 +164,10 @@ func (c *Config) validateBase(name string, bm *BaseFields) []error {
 		}
 
 		if err := validateLogPath(bm.LogPath); err != nil {
+			if name == "ssh_monitor" && bm.LogPath == defaultSSHLogPath && errors.Is(err, os.ErrNotExist) {
+				log.Printf("warning: %s is missing. SSH monitoring will wait for the file. If SSH logs go to journald, set ssh_monitor.engine to journal and unit_name to your SSH service.", defaultSSHLogPath)
+				break
+			}
 			problems = append(problems, fmt.Errorf("%s.log_path: %w: %v", name, ErrLogFileNotReadable, err))
 		}
 

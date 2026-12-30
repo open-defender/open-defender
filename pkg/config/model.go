@@ -86,7 +86,7 @@ type EbpfConfig struct {
 
 type ExporterConfig struct {
 	Enabled              bool   `yaml:"enabled" json:"enabled"`
-	EndpointAddress      string `yaml:"endpoint_address" json:"endpoint_address" comment:"websocket endpoint address (exm. connector.light-defender.ru)"`
+	EndpointAddress      string `yaml:"endpoint_address" json:"endpoint_address" comment:"WebSocket URL from the dashboard, e.g. wss://connector.light-defender.ru/"`
 	UserID               string `yaml:"user_id" json:"user_id" comment:"your user_id from dashboard"`
 	ConfigID             string `yaml:"config_id" json:"config_id" comment:"your config_id from dashboard"`
 	EndpointRsaPublicKey string `yaml:"endpoint_rsa_public_key" json:"endpoint_rsa_public_key" comment:"dashboard public key for e2e encryption"`
@@ -130,7 +130,7 @@ func New() *Config {
 			BaseFields: BaseFields{
 				Mode:          "logger",
 				Engine:        "syslog",
-				LogPath:       "/var/log/auth.log",
+				LogPath:       defaultSSHLogPath,
 				UnitName:      "sshd",
 				Tries:         5,
 				WindowSeconds: 300,

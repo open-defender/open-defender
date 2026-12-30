@@ -15,7 +15,9 @@
 [![Govulncheck](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml)
 [![Gosec](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml)
 
-![open-defender.jpg](./open-defender.webp)
+<p align="center">
+  <img src="./open-defender.webp" width="240" alt="Open Defender">
+</p>
 
 Open Defender 是一款面向 Linux 服务器的免费开源安全代理，可独立运行，集成了端点检测与响应（EDR）、基于 eBPF 的运行时监控和暴力破解防护。
 

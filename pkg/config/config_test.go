@@ -1,6 +1,10 @@
 package config
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/base64"
 	"errors"
 	"net"
 	"os"
@@ -76,6 +80,55 @@ func has(problems []error, target error) bool {
 func TestValidateValid(t *testing.T) {
 	if problems := disabledConfig().Validate(); len(problems) != 0 {
 		t.Fatalf("Validate() = %v, want none", problems)
+	}
+}
+
+func TestDefaultSSHLogMayBeMissing(t *testing.T) {
+	c := New()
+	if err := validateLogPath(c.SSHMonitor.LogPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Skipf("default path not accessible: %v", err)
+	}
+	if problems := c.Validate(); len(problems) != 0 {
+		t.Fatalf("default config should allow installation: %v", problems)
+	}
+	c.SSHMonitor.Tries = 0
+	if !has(c.Validate(), ErrZeroValue) {
+		t.Fatal("waiting for the log must not skip the remaining SSH checks")
+	}
+}
+
+func TestExporterValidation(t *testing.T) {
+	c := disabledConfig()
+	c.Exporter.Enabled = true
+	if got := c.Validate(); len(got) != 4 {
+		t.Fatalf("expected all four unconfigured exporter fields, got %v", got)
+	}
+	if got := c.ValidateMonitoring(); len(got) != 0 {
+		t.Fatalf("exporter errors must not stop local monitoring: %v", got)
+	}
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Exporter.UserID, c.Exporter.ConfigID = "user", "server"
+	c.Exporter.EndpointRsaPublicKey = base64.StdEncoding.EncodeToString(x509.MarshalPKCS1PublicKey(&key.PublicKey))
+	for _, address := range []string{"wss://connector.light-defender.ru/", "ws://localhost:9000/test", "wss://[::1]:443"} {
+		c.Exporter.EndpointAddress = address
+		if got := c.Validate(); len(got) != 0 {
+			t.Fatalf("rejected %q: %v", address, got)
+		}
+	}
+	for _, address := range []string{"", "connector.light-defender.ru", "https://example.org", "wss://", "wss://:443", "wss://user@example.org", "wss://host/ (get this in dashboard.light-defender.ru)"} {
+		c.Exporter.EndpointAddress = address
+		if !has(c.Validate(), ErrInvalidValue) {
+			t.Errorf("accepted %q", address)
+		}
+	}
+	c.Exporter.EndpointAddress = "wss://connector.light-defender.ru/"
+	c.Exporter.UserID, c.Exporter.ConfigID = "<USER_ID>", ""
+	c.Exporter.EndpointRsaPublicKey = "YWJj"
+	if got := c.Validate(); len(got) != 3 {
+		t.Fatalf("expected placeholder, missing ID and invalid key errors, got %v", got)
 	}
 }
 

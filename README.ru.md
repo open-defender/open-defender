@@ -15,7 +15,9 @@
 [![Govulncheck](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/govulncheck.yml)
 [![Gosec](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml/badge.svg?branch=main&event=push)](https://github.com/open-defender/open-defender/actions/workflows/gosec.yml)
 
-![open-defender.jpg](./open-defender.webp)
+<p align="center">
+  <img src="./open-defender.webp" width="240" alt="Open Defender">
+</p>
 
 Open Defender - бесплатный автономный агент с открытым исходным кодом для защиты Linux-серверов. Он обнаруживает угрозы и реагирует на них (EDR), отслеживает активность в системе с помощью eBPF и защищает от перебора паролей.
 

@@ -58,6 +58,25 @@ func TestInstall(t *testing.T) {
 	}
 }
 
+func TestInstallWithDefaultSSHSource(t *testing.T) {
+	inst, upd := mocksFor(t)
+	inst.EXPECT().Install().Return(nil)
+	inst.EXPECT().ServiceName().Return("open-defender").AnyTimes()
+	c := disabledConfig()
+	c.SSHMonitor = config.New().SSHMonitor
+	c.BlockedIPsDatabase = filepath.Join(t.TempDir(), "blocked.db")
+	a := app.NewAppForTest(nil, writeConfig(t, c), inst, upd)
+	if err := a.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Install(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.TestConfig(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestInstallFailure(t *testing.T) {
 	inst, upd := mocksFor(t)
 	inst.EXPECT().Install().Return(errors.New("boom"))
