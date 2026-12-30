@@ -13,6 +13,7 @@ import (
 	"log"
 	"net/http"
 	"open-defender/pkg/installer"
+	"open-defender/pkg/translations"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -50,14 +51,17 @@ type Updater interface {
 }
 
 type updater struct {
+	lang   translations.Language
 	svc    installer.Installer
 	in     *bufio.Reader
 	out    io.Writer
 	client *http.Client
 }
 
-func New(svc installer.Installer) Updater {
+func New(svc installer.Installer) Updater { return NewWithLanguage(svc, "en") }
+func NewWithLanguage(svc installer.Installer, lang translations.Language) Updater {
 	return &updater{
+		lang:   lang,
 		svc:    svc,
 		in:     bufio.NewReader(os.Stdin),
 		out:    os.Stdout,
@@ -130,7 +134,7 @@ func (u *updater) verifyChecksum(name, expected string) error {
 	actual := hex.EncodeToString(hash.Sum(nil))
 
 	if !strings.EqualFold(actual, expected) {
-		return fmt.Errorf(
+		return translations.Errorf(
 			"checksum mismatch: expected %s, got %s",
 			expected, actual,
 		)
@@ -151,7 +155,7 @@ func (u *updater) Update() error {
 	}
 
 	url := fmt.Sprintf(releaseURL, version, arch)
-	log.Printf("downloading %s", url)
+	log.Printf(u.lang.Text("downloading %s"), url)
 
 	downloaded, err := u.download(url)
 	if err != nil {
@@ -159,7 +163,7 @@ func (u *updater) Update() error {
 	}
 	defer func() {
 		if err := removeUpdateFile(downloaded); err != nil {
-			log.Printf("updater: remove downloaded file: %v", err)
+			log.Printf(u.lang.Text("updater: remove downloaded file: %v"), u.lang.ErrorText(err))
 		}
 	}()
 	expected, err := u.fetchChecksum(version, arch)
@@ -171,12 +175,12 @@ func (u *updater) Update() error {
 		return fmt.Errorf("updater.Update() -> %w", err)
 	}
 
-	log.Println("SHA-256 checksum verified")
+	log.Println(u.lang.Text("SHA-256 checksum verified"))
 	if err := u.swapBinary(downloaded); err != nil {
 		return fmt.Errorf("updater.Update() -> %w", err)
 	}
 
-	log.Printf("%s updated to %s, check it with: systemctl status %s", u.svc.ServiceName(), version, u.svc.ServiceName())
+	log.Printf(u.lang.Text("%s updated to %s, check it with: systemctl status %s"), u.svc.ServiceName(), version, u.svc.ServiceName())
 
 	return nil
 }
@@ -202,11 +206,11 @@ func (u *updater) swapBinary(downloaded string) error {
 	if err := renameFile(downloaded, target); err != nil {
 		if restore {
 			if restoreErr := renameFile(backup, target); restoreErr != nil {
-				return fmt.Errorf("updater.swapBinary() -> %w: %v, the previous binary is left at %s", ErrReplaceBinary, err, backup)
+				return translations.Errorf("updater.swapBinary() -> %w: %v, the previous binary is left at %s", ErrReplaceBinary, err, backup)
 			}
 
 			if startErr := u.svc.Start(); startErr != nil {
-				log.Println(startErr.Error())
+				log.Println(u.lang.ErrorText(startErr))
 			}
 		}
 
@@ -218,10 +222,10 @@ func (u *updater) swapBinary(downloaded string) error {
 			return fmt.Errorf("updater.swapBinary() -> %w", err)
 		}
 
-		log.Printf("%v, rolling back to the previous binary", err)
+		log.Printf(u.lang.Text("%v, rolling back to the previous binary"), u.lang.ErrorText(err))
 
 		if restoreErr := renameFile(backup, target); restoreErr != nil {
-			return fmt.Errorf("updater.swapBinary() -> %w: %v, the previous binary is left at %s", ErrReplaceBinary, restoreErr, backup)
+			return translations.Errorf("updater.swapBinary() -> %w: %v, the previous binary is left at %s", ErrReplaceBinary, restoreErr, backup)
 		}
 
 		if startErr := u.svc.Start(); startErr != nil {
@@ -233,7 +237,7 @@ func (u *updater) swapBinary(downloaded string) error {
 
 	if restore {
 		if err := removeUpdateFile(backup); err != nil {
-			log.Printf("updater: remove previous binary: %v", err)
+			log.Printf(u.lang.Text("updater: remove previous binary: %v"), u.lang.ErrorText(err))
 		}
 	}
 
@@ -284,10 +288,10 @@ func removeUpdateFile(path string) error {
 func (u *updater) resolveVersion() (string, error) {
 	suggestion, err := u.fetchVersion()
 	if err != nil {
-		log.Printf("%v, enter the version by hand", err)
+		log.Printf(u.lang.Text("%v, enter the version by hand"), u.lang.ErrorText(err))
 	}
 
-	answer, err := u.ask("version", suggestion)
+	answer, err := u.ask(u.lang.Text("version"), suggestion)
 	if err != nil {
 		return "", fmt.Errorf("updater.resolveVersion() -> %w", err)
 	}
@@ -323,7 +327,7 @@ func (u *updater) fetchVersion() (string, error) {
 
 	version := strings.TrimSpace(string(body))
 	if version == "" {
-		return "", fmt.Errorf("updater.fetchVersion() -> %w: %s is empty", ErrFetchVersion, versionURL)
+		return "", translations.Errorf("updater.fetchVersion() -> %w: %s is empty", ErrFetchVersion, versionURL)
 	}
 
 	if !versionPattern.MatchString(version) {
@@ -336,16 +340,16 @@ func (u *updater) fetchVersion() (string, error) {
 func (u *updater) resolveArch() (string, error) {
 	suggestion, err := u.detectArch()
 	if err != nil {
-		log.Printf("%v, enter the architecture by hand", err)
+		log.Printf(u.lang.Text("%v, enter the architecture by hand"), u.lang.ErrorText(err))
 	}
 
-	answer, err := u.ask(fmt.Sprintf("architecture (%s)", strings.Join(releasedArches, ", ")), suggestion)
+	answer, err := u.ask(fmt.Sprintf(u.lang.Text("architecture (%s)"), strings.Join(releasedArches, ", ")), suggestion)
 	if err != nil {
 		return "", fmt.Errorf("updater.resolveArch() -> %w", err)
 	}
 
 	if !slices.Contains(releasedArches, answer) {
-		return "", fmt.Errorf("updater.resolveArch() -> %w: %q, expected one of: %s", ErrUnknownArch, answer, strings.Join(releasedArches, ", "))
+		return "", translations.Errorf("updater.resolveArch() -> %w: %q, expected one of: %s", ErrUnknownArch, answer, strings.Join(releasedArches, ", "))
 	}
 
 	return answer, nil

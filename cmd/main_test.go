@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"open-defender/pkg/translations"
 	"testing"
 
 	"open-defender/pkg/app"
@@ -10,8 +11,8 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func factory(a app.App) func() app.App {
-	return func() app.App { return a }
+func factory(a app.App) func(translations.Language) app.App {
+	return func(translations.Language) app.App { return a }
 }
 
 func TestRunUnknownArg(t *testing.T) {
@@ -23,6 +24,14 @@ func TestRunUnknownArg(t *testing.T) {
 func TestRunHelp(t *testing.T) {
 	if code := run([]string{"open-defender", "-h"}, factory(nil), true); code != 0 {
 		t.Fatalf("run() = %d, want 0", code)
+	}
+}
+
+func TestRunLanguageWithoutCommand(t *testing.T) {
+	for _, args := range [][]string{{"open-defender", "-l", "ru"}, {"open-defender", "--language=zh"}} {
+		if code := run(args, factory(nil), true); code != 0 {
+			t.Fatalf("run(%v) = %d, want 0", args, code)
+		}
 	}
 }
 

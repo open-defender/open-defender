@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	agentVersion    = "v1.7.5"
+	agentVersion    = "v1.7.6"
 	keyBits         = 2048
 	dialTimeout     = 15 * time.Second
 	readWait        = 90 * time.Second
@@ -238,14 +238,15 @@ func (c *connector) handle(envelope protocol.Envelope) error {
 	switch {
 	case envelope.Service == protocol.ServiceConfig && envelope.Operation == protocol.OpSetConfig:
 		changed, applyErr := c.applyConfig(envelope)
-		if err := c.acknowledge(envelope.TaskID, applyErr); err != nil {
-			return fmt.Errorf("connector.handle(): %w", err)
+		ackErr := c.acknowledge(envelope.TaskID, applyErr)
+		if changed {
+			c.requestRestart()
+		}
+		if ackErr != nil {
+			return fmt.Errorf("connector.handle(): %w", ackErr)
 		}
 		if applyErr != nil {
 			return fmt.Errorf("connector.handle(): %w", applyErr)
-		}
-		if changed {
-			c.requestRestart()
 		}
 		return nil
 
@@ -274,6 +275,7 @@ func (c *connector) applyConfig(envelope protocol.Envelope) (bool, error) {
 	}
 	incoming.NormalizeFirewallChains()
 
+	incoming.Language = c.cfg.Language
 	incoming.Exporter = c.cfg.Exporter
 	incoming.IPWhiteList = c.keepLocalIps(incoming.IPWhiteList)
 

@@ -5,6 +5,7 @@ package installer
 import (
 	"fmt"
 	"io"
+	"open-defender/pkg/translations"
 	"os"
 	"os/exec"
 	"path"
@@ -147,7 +148,7 @@ func (i *installer) installBinary() error {
 		return fmt.Errorf("installer.installBinary() -> %w: %v", ErrCreateBinaryDir, err)
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("installer.installBinary() -> %w: %q is not a directory", ErrCreateBinaryDir, dir)
+		return translations.Errorf("installer.installBinary() -> %w: %q is not a directory", ErrCreateBinaryDir, dir)
 	}
 
 	if err := os.Remove(i.binaryPath); err != nil && !os.IsNotExist(err) {

@@ -83,6 +83,7 @@ func TestParseServerKeyAndNilWebsocket(t *testing.T) {
 
 func TestApplyConfigAndUnexpectedMessage(t *testing.T) {
 	cfg := validConfig()
+	cfg.Language = "ru"
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	c := &connector{cfg: cfg, configPath: filepath.Join(t.TempDir(), "nested", "config.yaml"), ctx: ctx, cancel: cancel, wsMutex: new(sync.Mutex)}
@@ -103,6 +104,25 @@ func TestApplyConfigAndUnexpectedMessage(t *testing.T) {
 	}
 	if _, err := os.Stat(c.configPath); err != nil {
 		t.Fatalf("config was not saved: %v", err)
+	}
+	saved := config.New()
+	if err := saved.LoadConfigReadOnly(c.configPath); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Language != "ru" {
+		t.Fatalf("set_config replaced local language with %q", saved.Language)
+	}
+
+	for _, data := range []string{"language: zh\n", "broken: ["} {
+		if err := os.WriteFile(c.configPath, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if changed, err := c.applyConfig(*envelope); err != nil || !changed {
+			t.Fatalf("applyConfig() with %q on disk = %v, %v", data, changed, err)
+		}
+		if err := saved.LoadConfigReadOnly(c.configPath); err != nil || saved.Language != "ru" {
+			t.Fatalf("expected in-memory language ru, got %q (%v)", saved.Language, err)
+		}
 	}
 
 	bad, err := protocol.NewEnvelope(protocol.ServiceConfig, protocol.OpSetConfig, cfg.Exporter.ConfigID, cfg.Exporter.UserID, 1, protocol.ConfigPayload{Config: json.RawMessage(`"not a config"`)})
@@ -264,5 +284,36 @@ func TestEmptyListsAfterYAMLRoundTrip(t *testing.T) {
 	}
 	if !reflect.DeepEqual(normalizeLists(*cfg), normalizeLists(*loaded)) {
 		t.Fatal("round trip changed settings")
+	}
+}
+
+func TestConfigRestartWhenAckFails(t *testing.T) {
+	cfg := validConfig()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	restart := make(chan struct{}, 1)
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	c := New(cfg, path, ctx, cancel, nil, restart).(*connector)
+	updated := validConfig()
+	updated.SSHMonitor.Tries = cfg.SSHMonitor.Tries + 1
+	raw, err := protocol.MarshalPayload(updated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envelope, err := protocol.NewEnvelope(protocol.ServiceConfig, protocol.OpSetConfig, cfg.Exporter.ConfigID, cfg.Exporter.UserID, 1, protocol.ConfigPayload{Config: raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.handle(*envelope); err == nil {
+		t.Fatal("expected ACK error")
+	}
+	select {
+	case <-restart:
+	default:
+		t.Fatal("restart was not requested")
+	}
+	saved := config.New()
+	if err := saved.LoadConfigReadOnly(path); err != nil || saved.SSHMonitor.Tries != updated.SSHMonitor.Tries {
+		t.Fatalf("saved config: %v, %v", saved, err)
 	}
 }

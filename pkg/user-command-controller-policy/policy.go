@@ -2,6 +2,7 @@ package usercommandcontrollerpolicy
 
 import (
 	"fmt"
+	"open-defender/pkg/translations"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -23,11 +24,11 @@ func ParseUIDs(values []string) ([]uint32, error) {
 	seen := make(map[uint32]struct{})
 	for _, s := range values {
 		if s == "" || strings.TrimSpace(s) != s {
-			return nil, fmt.Errorf("invalid UID %q", s)
+			return nil, translations.Errorf("invalid UID %q", s)
 		}
 		n, err := strconv.ParseUint(s, 10, 32)
 		if err != nil || n == 4294967295 { // (uid_t)-1 sentinel
-			return nil, fmt.Errorf("invalid UID %q", s)
+			return nil, translations.Errorf("invalid UID %q", s)
 		}
 		uid := uint32(n)
 		if _, ok := seen[uid]; !ok {
@@ -43,11 +44,11 @@ func NormalizeCommands(values []string) ([]string, error) {
 	seen := make(map[string]struct{})
 	for _, value := range values {
 		if value == "" || strings.TrimSpace(value) != value || strings.ContainsRune(value, '\x00') {
-			return nil, fmt.Errorf("invalid command %q", value)
+			return nil, translations.Errorf("invalid command %q", value)
 		}
 		name := filepath.Base(value)
 		if name == "." || name == "/" || len(name) > 63 {
-			return nil, fmt.Errorf("invalid/too long command %q (max basename: 63 bytes)", value)
+			return nil, translations.Errorf("invalid/too long command %q (max basename: 63 bytes)", value)
 		}
 		if _, ok := seen[name]; !ok {
 			seen[name] = struct{}{}

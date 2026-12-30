@@ -105,7 +105,11 @@ Options:
   -s, --status     print the monitors that are turned on and exit
   -r, --restart    restart the open-defender service
   -h, --help       print this message
+  -l, --language en|ru|zh      Message language for this run (default en)
+      --set-language en|ru|zh  Save the language and refresh YAML comments
 ```
+
+Use `open-defender -s -l ru` for status in Russian. Run `sudo open-defender --set-language zh` to switch comments in the existing configuration to Chinese. Restart the agent with `sudo open-defender -r` to keep that language when the dashboard next updates the configuration.
 
 Neither `-t`, `-s` nor `-h` needs root, the rest do.
 

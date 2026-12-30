@@ -1,10 +1,13 @@
 package config
 
 import (
+	"bytes"
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"open-defender/pkg/translations"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +18,7 @@ import (
 )
 
 const commentTag = "comment"
+const defaultLanguage = "en"
 
 var (
 	interfaceAddrs = net.InterfaceAddrs
@@ -23,19 +27,19 @@ var (
 )
 
 type BaseFields struct {
-	Mode          string `yaml:"mode" json:"mode" comment:"disabled, logger, blocker"`
-	Engine        string `yaml:"engine" json:"engine" comment:"syslog, journal, docker"`
-	LogPath       string `yaml:"log_path" json:"log_path" comment:"path to the log file, used by the syslog engine only"`
-	UnitName      string `yaml:"unit_name" json:"unit_name" comment:"systemd unit or container name, used by the journal and docker engines"`
-	Tries         uint64 `yaml:"tries" json:"tries" comment:"how many hits within the window get the ip banned"`
-	WindowSeconds uint64 `yaml:"window_seconds" json:"window_seconds" comment:"the hits are counted over this window, the counters are dropped afterwards"`
-	BanSeconds    uint64 `yaml:"ban_seconds" json:"ban_seconds" comment:"how long the ip stays banned, the blocker mode only"`
-	Pattern       string `yaml:"pattern" json:"pattern" comment:"the line is a hit when it matches, the address is taken from the (?P<ip>...) group"`
+	Mode          string `yaml:"mode" json:"mode" comment:"mode"`
+	Engine        string `yaml:"engine" json:"engine" comment:"engine"`
+	LogPath       string `yaml:"log_path" json:"log_path" comment:"log_path"`
+	UnitName      string `yaml:"unit_name" json:"unit_name" comment:"unit_name"`
+	Tries         uint64 `yaml:"tries" json:"tries" comment:"tries"`
+	WindowSeconds uint64 `yaml:"window_seconds" json:"window_seconds" comment:"window_seconds"`
+	BanSeconds    uint64 `yaml:"ban_seconds" json:"ban_seconds" comment:"ban_seconds"`
+	Pattern       string `yaml:"pattern" json:"pattern" comment:"pattern"`
 }
 
 type ResourceFields struct {
-	Warning uint64 `yaml:"warning" json:"warning" comment:"logged as a warning once the usage reaches it, zero turns the check off"`
-	Alert   uint64 `yaml:"alert" json:"alert" comment:"logged as an alert and saves a snapshot of the processes, zero turns the check off"`
+	Warning uint64 `yaml:"warning" json:"warning" comment:"warning"`
+	Alert   uint64 `yaml:"alert" json:"alert" comment:"alert"`
 }
 
 type SSHMonitorConfig struct {
@@ -55,55 +59,56 @@ type DatabaseMonitorConfig struct {
 }
 
 type EbpfNetworkAntireconConfig struct {
-	Mode           string   `yaml:"mode" json:"mode" comment:"disabled, logger, blocker"`
-	PortsCount     uint64   `yaml:"ports_count" json:"ports_count" comment:"different ports count in window before ban"`
-	WindowSeconds  uint64   `yaml:"window_seconds" json:"window_seconds" comment:"the hits are counted over this window, the counters are dropped afterwards"`
-	BanSeconds     uint64   `yaml:"ban_seconds" json:"ban_seconds" comment:"how long the ip stays banned, the blocker mode only"`
-	WhitelistPorts []uint64 `yaml:"whitelist_ports" json:"whitelist_ports" comment:"ports which not relations with recons (exp. 22, 80, 443 and other)"`
-	BlacklistPorts []uint64 `yaml:"blacklist_ports" json:"blacklist_ports" comment:"ports which must ban ip when scanned at once"`
+	Mode           string   `yaml:"mode" json:"mode" comment:"mode"`
+	PortsCount     uint64   `yaml:"ports_count" json:"ports_count" comment:"ports_count"`
+	WindowSeconds  uint64   `yaml:"window_seconds" json:"window_seconds" comment:"window_seconds"`
+	BanSeconds     uint64   `yaml:"ban_seconds" json:"ban_seconds" comment:"ban_seconds"`
+	WhitelistPorts []uint64 `yaml:"whitelist_ports" json:"whitelist_ports" comment:"whitelist_ports"`
+	BlacklistPorts []uint64 `yaml:"blacklist_ports" json:"blacklist_ports" comment:"blacklist_ports"`
 }
 
 type UserCommandExecutionController struct {
-	Mode           string   `yaml:"mode" json:"mode" comment:"disabled, logger, blocker"`
-	BlockType      string   `yaml:"block_type" json:"block_type" comment:"positive(acknowledge all not in block), negative(acknowledge only exceptions)"`
-	TargetUsersIDs []string `yaml:"target_users_ids" json:"target_users_ids" comment:"target uids for block or ignore (addiction block_type)"`
-	TargetCommands []string `yaml:"target_commands" json:"target_commands" comment:"target commands for block or ignore (addiction block_type)"`
+	Mode           string   `yaml:"mode" json:"mode" comment:"mode"`
+	BlockType      string   `yaml:"block_type" json:"block_type" comment:"block_type"`
+	TargetUsersIDs []string `yaml:"target_users_ids" json:"target_users_ids" comment:"target_users_ids"`
+	TargetCommands []string `yaml:"target_commands" json:"target_commands" comment:"target_commands"`
 }
 
 type ResourceMonitorConfig struct {
 	Enabled              bool           `yaml:"enabled" json:"enabled"`
-	CpuUsagePersentage   ResourceFields `yaml:"cpu_usage_persentage" json:"cpu_usage_persentage" comment:"cpu usage of the whole machine, percents"`
-	RamUsagePersentage   ResourceFields `yaml:"ram_usage_persentage" json:"ram_usage_persentage" comment:"ram usage of the whole machine, percents"`
-	TrafficUsageMBs      ResourceFields `yaml:"traffic_usage_mbs" json:"traffic_usage_mbs" comment:"network traffic in and out, megabytes per second"`
-	DiskUsageIOps        ResourceFields `yaml:"disk_usage_iops" json:"disk_usage_iops" comment:"disk reads and writes, operations per second"`
-	OutputTopSnapshotDir string         `yaml:"output_top_snaphot_dir" json:"output_top_snaphot_dir" comment:"the snapshots of the processes are written here, one <datetime>.sp file per alert"`
+	CpuUsagePersentage   ResourceFields `yaml:"cpu_usage_persentage" json:"cpu_usage_persentage" comment:"cpu_usage_persentage"`
+	RamUsagePersentage   ResourceFields `yaml:"ram_usage_persentage" json:"ram_usage_persentage" comment:"ram_usage_persentage"`
+	TrafficUsageMBs      ResourceFields `yaml:"traffic_usage_mbs" json:"traffic_usage_mbs" comment:"traffic_usage_mbs"`
+	DiskUsageIOps        ResourceFields `yaml:"disk_usage_iops" json:"disk_usage_iops" comment:"disk_usage_iops"`
+	OutputTopSnapshotDir string         `yaml:"output_top_snaphot_dir" json:"output_top_snaphot_dir" comment:"output_top_snaphot_dir"`
 }
 
 type EbpfConfig struct {
-	NetworkAntirecon      EbpfNetworkAntireconConfig     `yaml:"network_antirecon" json:"network_antirecon" comment:"tcp and udp port antiscan"`
-	UserCommandController UserCommandExecutionController `yaml:"user_command_controller" json:"user_command_controller" comment:"command execution controller. can block or log command execution from definite users and commands"`
+	NetworkAntirecon      EbpfNetworkAntireconConfig     `yaml:"network_antirecon" json:"network_antirecon" comment:"network_antirecon"`
+	UserCommandController UserCommandExecutionController `yaml:"user_command_controller" json:"user_command_controller" comment:"user_command_controller"`
 }
 
 type ExporterConfig struct {
 	Enabled              bool   `yaml:"enabled" json:"enabled"`
-	EndpointAddress      string `yaml:"endpoint_address" json:"endpoint_address" comment:"WebSocket URL from the dashboard, e.g. wss://connector.light-defender.ru/"`
-	UserID               string `yaml:"user_id" json:"user_id" comment:"your user_id from dashboard"`
-	ConfigID             string `yaml:"config_id" json:"config_id" comment:"your config_id from dashboard"`
-	EndpointRsaPublicKey string `yaml:"endpoint_rsa_public_key" json:"endpoint_rsa_public_key" comment:"dashboard public key for e2e encryption"`
+	EndpointAddress      string `yaml:"endpoint_address" json:"endpoint_address" comment:"endpoint_address"`
+	UserID               string `yaml:"user_id" json:"user_id" comment:"user_id"`
+	ConfigID             string `yaml:"config_id" json:"config_id" comment:"config_id"`
+	EndpointRsaPublicKey string `yaml:"endpoint_rsa_public_key" json:"endpoint_rsa_public_key" comment:"endpoint_rsa_public_key"`
 }
 
 type Config struct {
-	IPWhiteList        []string              `yaml:"ip_whitelist" json:"ip_whitelist" comment:"these addresses are never banned, the addresses of the machine itself are put here on the first run"`
-	BlockedIPsDatabase string                `yaml:"blocked_ips_database" json:"blocked_ips_database" comment:"the bans outlive a restart of the daemon, they are kept here"`
-	FirewallEngine     string                `yaml:"firewall_engine" json:"firewall_engine" comment:"iptables, nftables, firewalld, xdp"`
-	FirewallChains     []string              `yaml:"firewall_chains" json:"firewall_chains" comment:"your firewall chains to ban, for example (INPUT, DOCKER-USER, etc.)"`
-	Exporter           ExporterConfig        `yaml:"exporter" json:"exporter" comment:"settings for export events to dashboard"`
-	SSHMonitor         SSHMonitorConfig      `yaml:"ssh_monitor" json:"ssh_monitor" comment:"failed ssh logins"`
-	WebReconMonitor    WebReconMonitorConfig `yaml:"web_recon_monitor" json:"web_recon_monitor" comment:"scanning of the web server for the paths that are not there"`
-	WebBruteMonitor    WebBruteMonitorConfig `yaml:"web_brute_monitor" json:"web_brute_monitor" comment:"brute force of the login pages of the web server"`
-	DatabaseMonitor    DatabaseMonitorConfig `yaml:"database_monitor" json:"database_monitor" comment:"failed logins into the database"`
-	ResourceMonitor    ResourceMonitorConfig `yaml:"resource_monitor" json:"resource_monitor" comment:"cpu, ram, traffic and disk of the machine, alerts only, nothing is ever banned by it"`
-	EbpfMonitors       EbpfConfig            `yaml:"ebpf_monitors" json:"ebpf_monitors" comment:"kernel level monitors"`
+	Language           string                `yaml:"language" json:"-" comment:"language"`
+	IPWhiteList        []string              `yaml:"ip_whitelist" json:"ip_whitelist" comment:"ip_whitelist"`
+	BlockedIPsDatabase string                `yaml:"blocked_ips_database" json:"blocked_ips_database" comment:"blocked_ips_database"`
+	FirewallEngine     string                `yaml:"firewall_engine" json:"firewall_engine" comment:"firewall_engine"`
+	FirewallChains     []string              `yaml:"firewall_chains" json:"firewall_chains" comment:"firewall_chains"`
+	Exporter           ExporterConfig        `yaml:"exporter" json:"exporter" comment:"exporter"`
+	SSHMonitor         SSHMonitorConfig      `yaml:"ssh_monitor" json:"ssh_monitor" comment:"ssh_monitor"`
+	WebReconMonitor    WebReconMonitorConfig `yaml:"web_recon_monitor" json:"web_recon_monitor" comment:"web_recon_monitor"`
+	WebBruteMonitor    WebBruteMonitorConfig `yaml:"web_brute_monitor" json:"web_brute_monitor" comment:"web_brute_monitor"`
+	DatabaseMonitor    DatabaseMonitorConfig `yaml:"database_monitor" json:"database_monitor" comment:"database_monitor"`
+	ResourceMonitor    ResourceMonitorConfig `yaml:"resource_monitor" json:"resource_monitor" comment:"resource_monitor"`
+	EbpfMonitors       EbpfConfig            `yaml:"ebpf_monitors" json:"ebpf_monitors" comment:"ebpf_monitors"`
 }
 
 const ipPattern = `?P<ip>(?:\d{1,3}\.){3}\d{1,3}`
@@ -117,6 +122,7 @@ func defaultUserCommandExecutionController() UserCommandExecutionController {
 
 func New() *Config {
 	config := &Config{
+		Language:           defaultLanguage,
 		BlockedIPsDatabase: "/var/open-defender/blocked.db",
 		FirewallEngine:     "xdp",
 		Exporter: ExporterConfig{
@@ -278,6 +284,47 @@ func (c *Config) SaveConfig(path string) error {
 
 	c.applyComments(node, reflect.TypeOf(*c))
 
+	return saveNode(path, node)
+}
+
+// SetLanguage edits the existing YAML tree so unknown settings and explicit zero values survive.
+func SetLanguage(path, language string) error {
+	if !translations.Language(language).Valid() {
+		return translations.Errorf("language: %w: %q, expected en, ru or zh", ErrInvalidValue, language)
+	}
+	data, err := readConfigFile(path)
+	if err != nil {
+		return err
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	var doc yaml.Node
+	if err := decoder.Decode(&doc); err != nil {
+		return fmt.Errorf("%w: %v", ErrParseConfig, err)
+	}
+	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode || decoder.Decode(new(yaml.Node)) != io.EOF {
+		return ErrParseConfig
+	}
+	var cfg Config
+	if err := doc.Decode(&cfg); err != nil {
+		return fmt.Errorf("%w: %v", ErrParseConfig, err)
+	}
+	root := doc.Content[0]
+	_, value := cfg.findKey(root, "language")
+	if value == nil {
+		value = &yaml.Node{}
+		root.Content = append([]*yaml.Node{{Kind: yaml.ScalarNode, Tag: "!!str", Value: "language"}, value}, root.Content...)
+	}
+	if value.Anchor != "" || value.Kind == yaml.AliasNode {
+		return ErrParseConfig
+	}
+	value.SetString(language)
+	cfg.Language = language
+	cfg.applyComments(root, reflect.TypeOf(cfg))
+	return saveNode(path, &doc)
+}
+
+func saveNode(path string, node *yaml.Node) error {
+	dir := filepath.Dir(path)
 	data, err := marshalYAML(node)
 	if err != nil {
 		return fmt.Errorf("config.SaveConfig() -> %w: %v", ErrMarshalConfig, err)
@@ -340,7 +387,7 @@ func (c *Config) applyComments(node *yaml.Node, structType reflect.Type) {
 		}
 
 		if comment := field.Tag.Get(commentTag); comment != "" {
-			key.HeadComment = comment
+			key.HeadComment = translations.Language(c.Language).RefreshComment(comment, key.HeadComment)
 		}
 
 		c.applyComments(value, field.Type)
@@ -376,6 +423,7 @@ func (c *Config) LoadConfigReadOnly(path string) error {
 		return fmt.Errorf("config.LoadConfigReadOnly() -> %w", err)
 	}
 
+	c.Language = defaultLanguage
 	c.FirewallChains = nil
 	c.EbpfMonitors.UserCommandController = defaultUserCommandExecutionController()
 	if err := yaml.Unmarshal(data, c); err != nil {
@@ -401,12 +449,16 @@ func (c *Config) LoadConfig(path string) error {
 		return fmt.Errorf("config.LoadConfig() -> %w", err)
 	}
 
+	c.Language = defaultLanguage
 	c.FirewallChains = nil
 	c.EbpfMonitors.UserCommandController = defaultUserCommandExecutionController()
 	if err := yaml.Unmarshal(data, c); err != nil {
 		return fmt.Errorf("config.LoadConfig() -> %w: %v", ErrParseConfig, err)
 	}
 
+	if !translations.Language(c.Language).Valid() {
+		c.Language = defaultLanguage
+	}
 	c.setFirewallChains()
 
 	if err := c.SaveConfig(path); err != nil {
@@ -435,7 +487,7 @@ func readConfigFile(path string) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %v", ErrStatConfig, err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%w: %q is not a regular file", ErrReadConfig, path)
+		return nil, translations.Errorf("%w: %q is not a regular file", ErrReadConfig, path)
 	}
 
 	data, err := root.ReadFile(name)

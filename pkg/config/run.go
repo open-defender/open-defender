@@ -1,31 +1,45 @@
 package config
 
-import "fmt"
-
-const Usage = `Usage: open-defender [options]
-
-Options:
-  -i, --install    install open-defender as a systemd service and start it
-  -u, --update     update the installed binary from the latest github release
-  -t, --test       check the current config and exit
-  -s, --status     print the monitors that are turned on and exit
-  -r, --restart    restart the open-defender service
-  -h, --help       print this message
-`
+import (
+	"fmt"
+	"open-defender/pkg/translations"
+	"strings"
+)
 
 type RunConfig struct {
-	Install bool
-	Update  bool
-	Test    bool
-	Status  bool
-	Restart bool
-	Help    bool
+	Language    translations.Language
+	SetLanguage string
+	Install     bool
+	Update      bool
+	Test        bool
+	Status      bool
+	Restart     bool
+	Help        bool
 }
 
 func ParseArgs(argv []string) (*RunConfig, error) {
 	runConfig := &RunConfig{}
 
-	for _, arg := range argv[1:] {
+	var argErr error
+	for i := 1; i < len(argv); i++ {
+		arg := argv[i]
+		flag, value, inline := strings.Cut(arg, "=")
+		if flag == "-l" || flag == "--language" || flag == "--set-language" {
+			if !inline && i+1 < len(argv) && !strings.HasPrefix(argv[i+1], "-") {
+				i++
+				value = argv[i]
+			}
+			if !translations.Language(value).Valid() {
+				argErr = translations.Errorf("%s: %w: %q, expected en, ru or zh", flag, ErrInvalidValue, value)
+				continue
+			}
+			if flag == "--set-language" {
+				runConfig.SetLanguage = value
+			} else {
+				runConfig.Language = translations.Language(value)
+			}
+			continue
+		}
 		switch arg {
 		case "-i", "--install":
 			runConfig.Install = true
@@ -40,9 +54,16 @@ func ParseArgs(argv []string) (*RunConfig, error) {
 		case "-h", "--help":
 			runConfig.Help = true
 		default:
-			return nil, fmt.Errorf("config.ParseArgs() -> %w: %s", ErrUnknownArgument, arg)
+			argErr = fmt.Errorf("%w: %q", ErrUnknownArgument, arg)
 		}
 	}
 
-	return runConfig, nil
+	hasCommand := runConfig.Install || runConfig.Update || runConfig.Restart || runConfig.Test || runConfig.Status
+	if runConfig.SetLanguage != "" && hasCommand {
+		argErr = fmt.Errorf("--set-language must be run separately")
+	}
+	if runConfig.Language != "" && runConfig.SetLanguage == "" && !hasCommand {
+		runConfig.Help = true
+	}
+	return runConfig, argErr
 }
