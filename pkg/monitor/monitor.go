@@ -11,6 +11,7 @@ import (
 	"open-defender/pkg/connector"
 	"open-defender/pkg/ebpfmonitors"
 	"open-defender/pkg/protocol"
+	"reflect"
 	"regexp"
 	"slices"
 	"sync"
@@ -71,8 +72,13 @@ func (mh *monitorHub) RunMonitoring() {
 		select {
 		case <-mh.restart:
 			log.Println("configuration changed, restarting monitors")
+			previous := *mh.cfg
 			if err := mh.cfg.LoadConfigReadOnly(mh.configPath); err != nil {
 				log.Println(err.Error())
+				return
+			}
+			if previous.FirewallEngine != mh.cfg.FirewallEngine || previous.BlockedIPsDatabase != mh.cfg.BlockedIPsDatabase || !reflect.DeepEqual(previous.FirewallChains, mh.cfg.FirewallChains) {
+				log.Println("firewall or ban database changed, restarting service")
 				return
 			}
 			mh.ctx, mh.cancel = context.WithCancel(context.Background())
