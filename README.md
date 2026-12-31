@@ -252,7 +252,6 @@ For `make sec-test`, install `govulncheck` and `gosec` and make sure both are on
 | CPU and memory usage monitoring | ✓ | × | × | × | ~ |
 | Centralized dashboard | ~ | ~ | ~ | ~ | ✓ |
 | Community-sourced malicious IP blocklist | × | × | ✓ | × | × |
-| File integrity monitoring (FIM) | × | × | × | × | ✓ |
 | Core features run without a management server | ✓ | ✓ | ✓ | ✓ | × |
 | Detection and prevention in one agent | ✓ | ✓ | ~ | ~ | × |
 | Primary use case | Standalone Linux server protection | Brute-force protection for network services | Collaborative protection for internet-facing services | Rule-based runtime threat detection | Centralized SIEM/XDR, auditing, and investigations |
